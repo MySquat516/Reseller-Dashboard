@@ -6,6 +6,7 @@ data/
 # iOS (Projekt wird mit XcodeGen aus ios/project.yml erzeugt)
 ios/ResellerApp.xcodeproj/
 ios/ResellerApp/Info.plist
+ios/Config/Local.xcconfig
 xcuserdata/
 DerivedData/
 .build/

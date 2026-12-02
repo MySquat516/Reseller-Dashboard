@@ -1,0 +1,14 @@
+// Signing-Einstellungen für die App. Diese Datei liegt im Repo und enthält nur Platzhalter.
+//
+// Eigene Werte gehören in Config/Local.xcconfig (wird von git ignoriert). Datei anlegen mit z. B.:
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   APP_BUNDLE_ID = de.deinname.reseller
+//
+// Die Team-ID zeigt Xcode unter Settings → Accounts (Team auswählen); die Bundle-ID muss weltweit eindeutig sein.
+// Danach `xcodegen generate` ist nicht nötig: Xcode liest die xcconfig bei jedem Build neu.
+
+DEVELOPMENT_TEAM =
+APP_BUNDLE_ID = com.example.ResellerApp
+
+#include? "Local.xcconfig"

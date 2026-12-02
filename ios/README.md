@@ -21,19 +21,28 @@ Fotos, Dashboard, Versandvorlagen und CSV folgen in den nächsten Phasen.
 git clone https://github.com/MySquat516/Reseller-Dashboard.git
 cd Reseller-Dashboard/ios
 xcodegen generate          # erzeugt ResellerApp.xcodeproj aus project.yml
-open ResellerApp.xcodeproj
 ```
 
-In Xcode:
+**Eigenes Team und Bundle-ID** (einmalig): Apple-ID in Xcode → Settings → Accounts anmelden, dort steht beim
+Team auch die Team-ID. Dann die Datei `Config/Local.xcconfig` anlegen:
 
-1. Links das Projekt **ResellerApp** wählen → Target **ResellerApp** → **Signing & Capabilities**.
-2. **Team** auswählen (Apple-ID unter Xcode → Settings → Accounts anmelden).
-3. **Bundle Identifier** ändern, z. B. `de.deinname.reseller` (muss weltweit eindeutig sein).
-   Dasselbe in `project.yml`, damit es nach einem neuen `xcodegen generate` erhalten bleibt.
-4. iPhone oder iPad per Kabel anschließen, oben als Ziel auswählen, **Run** (⌘R).
-5. Beim ersten Start auf dem Gerät: Einstellungen → Allgemein → VPN & Geräteverwaltung →
+```
+DEVELOPMENT_TEAM = ABCDE12345
+APP_BUNDLE_ID = de.deinname.reseller
+```
+
+Die Bundle-ID muss weltweit eindeutig sein. `Local.xcconfig` wird von git ignoriert, damit Team-ID und
+Bundle-ID nicht im (öffentlichen) Repo landen; ohne die Datei gelten die Platzhalter aus `Config/Signing.xcconfig`.
+Team und Bundle-ID **nicht** in Xcode unter Signing & Capabilities oder in `project.yml` eintragen: Dort
+überschreiben sie die xcconfig bzw. gehen beim nächsten `xcodegen generate` verloren.
+
+Danach:
+
+1. `open ResellerApp.xcodeproj`
+2. iPhone oder iPad per Kabel anschließen, oben als Ziel auswählen, **Run** (⌘R).
+3. Beim ersten Start auf dem Gerät: Einstellungen → Allgemein → VPN & Geräteverwaltung →
    Entwicklerzertifikat vertrauen.
-6. In der App im Tab **Einstellungen** die Serveradresse eintragen (z. B. `http://192.168.1.20:3000`)
+4. In der App im Tab **Einstellungen** die Serveradresse eintragen (z. B. `http://192.168.1.20:3000`)
    und **Verbindung testen**.
 
 Tests: ⌘U in Xcode oder
@@ -67,6 +76,7 @@ einstellen. Zusätzlich in den Target-Einstellungen unter **Info**:
 ```
 ios/
 ├── project.yml              XcodeGen-Konfiguration
+├── Config/                  Signing.xcconfig (Platzhalter), Local.xcconfig (eigene Werte, nicht im Repo)
 ├── ResellerApp/
 │   ├── ResellerApp.swift    App-Einstieg (ResellerAppMain)
 │   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift)
