@@ -9,6 +9,8 @@ enum APIError: LocalizedError {
     case serverTooOld
     /// HTTP 409: Einen Artikel mit dieser UUID gibt es schon, `existingID` ist seine Nummer auf dem Server.
     case conflict(existingID: Int, message: String)
+    /// HTTP 404, z. B. ein schon gelöschtes Foto.
+    case notFound(String)
 
     var errorDescription: String? {
         switch self {
@@ -17,7 +19,7 @@ enum APIError: LocalizedError {
         case .server(let text): return "Der Server meldet: \(text)"
         case .decoding: return "Die Antwort des Servers konnte nicht gelesen werden. Läuft auf dem Server die aktuelle Version?"
         case .serverTooOld: return "Der Server ist zu alt. Bitte aktualisieren."
-        case .conflict(_, let text): return "Der Server meldet: \(text)"
+        case .conflict(_, let text), .notFound(let text): return "Der Server meldet: \(text)"
         }
     }
 }
@@ -25,6 +27,11 @@ enum APIError: LocalizedError {
 private struct ServerError: Decodable {
     let error: String
     let id: Int?
+}
+
+/// Antwort auf `POST /api/items/:id/images` (der Server liefert zusätzlich `uploaded` und `ids`).
+private struct UploadedImages: Decodable {
+    let images: [ItemImage]
 }
 
 /// Antwort auf `POST /api/items`.
@@ -87,6 +94,38 @@ struct APIClient {
         _ = try await send("DELETE", "/api/items/\(id)")
     }
 
+    // MARK: Bilder
+
+    /// Lädt JPEG-Fotos zu einem Artikel hoch (`POST /api/items/:id/images`, Feld `images`).
+    /// Antwort in derselben Reihenfolge wie `jpegs`.
+    func uploadImages(itemID: Int, jpegs: [Data]) async throws -> [ItemImage] {
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var body = Data()
+        for (index, jpeg) in jpegs.enumerated() {
+            body.append(Data("--\(boundary)\r\n".utf8))
+            body.append(Data("Content-Disposition: form-data; name=\"images\"; filename=\"foto-\(index + 1).jpg\"\r\n".utf8))
+            body.append(Data("Content-Type: image/jpeg\r\n\r\n".utf8))
+            body.append(jpeg)
+            body.append(Data("\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)--\r\n".utf8))
+        let data = try await send("POST", "/api/items/\(itemID)/images", body: body,
+                                  contentType: "multipart/form-data; boundary=\(boundary)", timeout: 120)
+        let images = try decode(UploadedImages.self, from: data).images
+        guard images.count == jpegs.count else { throw APIError.decoding }
+        return images
+    }
+
+    func deleteImage(id: Int) async throws {
+        _ = try await send("DELETE", "/api/images/\(id)")
+    }
+
+    /// Speichert die Reihenfolge der Bilder eines Artikels (`PUT /api/items/:id/images/order`).
+    func setImageOrder(itemID: Int, imageIDs: [Int]) async throws {
+        let body = try JSONEncoder().encode(["ids": imageIDs])
+        _ = try await send("PUT", "/api/items/\(itemID)/images/order", body: body)
+    }
+
     // MARK: Intern
 
     private func encode(_ input: ItemInput) throws -> Data {
@@ -105,15 +144,17 @@ struct APIClient {
         }
     }
 
-    private func send(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, body: Data? = nil,
+                      contentType: String = "application/json", timeout: TimeInterval? = nil) async throws -> Data {
         guard let url = URL(string: baseURL.absoluteString + path) else {
             throw APIError.network("Die Serveradresse ist ungültig.")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         do {
             let (data, response) = try await session.data(for: request)
@@ -126,6 +167,7 @@ struct APIClient {
                 if http.statusCode == 409, let existingID = body?.id {
                     throw APIError.conflict(existingID: existingID, message: message)
                 }
+                if http.statusCode == 404 { throw APIError.notFound(message) }
                 throw APIError.server(message)
             }
             return data
