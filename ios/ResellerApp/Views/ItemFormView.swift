@@ -14,6 +14,8 @@ struct ItemFormView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isPreparingPhotos = false
     @State private var photoMessage: String?
+    /// Sortieren der Fotos: Ziehen ohne Bearbeiten-Modus klappt im Formular nicht zuverlässig (auf dem iPhone getestet).
+    @State private var editMode: EditMode = .inactive
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -139,6 +141,10 @@ struct ItemFormView: View {
                 }
             }
         }
+        .environment(\.editMode, $editMode)
+        .onChange(of: photos.photos.count) { _, count in
+            if count < 2 { editMode = .inactive }
+        }
         .interactiveDismissDisabled(isSaving || isPreparingPhotos)
         .onChange(of: pickerItems) { _, selected in
             guard !selected.isEmpty else { return }
@@ -199,10 +205,22 @@ struct ItemFormView: View {
                     .foregroundStyle(Color.warn)
             }
         } header: {
-            Text("Fotos")
+            HStack {
+                Text("Fotos")
+                Spacer()
+                if photos.photos.count > 1 {
+                    Button(editMode.isEditing ? "Fertig" : "Sortieren") {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
+                    .font(.subheadline.weight(editMode.isEditing ? .semibold : .regular))
+                    .textCase(nil)
+                }
+            }
         } footer: {
-            if photos.photos.count > 1 {
-                Text("Das erste Foto ist das Titelbild. Zum Sortieren gedrückt halten und ziehen, zum Entfernen nach links wischen.")
+            if editMode.isEditing {
+                Text("Fotos an den Griffen rechts verschieben. Das erste Foto ist das Titelbild.")
+            } else if photos.photos.count > 1 {
+                Text("Das erste Foto ist das Titelbild. Zum Entfernen nach links wischen.")
             } else if photos.remainingSlots == 0 {
                 Text("Höchstens \(PhotoEditor.maxCount) Fotos pro Artikel.")
             }
@@ -266,6 +284,7 @@ struct ItemFormView: View {
     }
 
     private func save() async {
+        editMode = .inactive
         isSaving = true
         defer { isSaving = false }
         do {
