@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Hält die Artikel im Speicher und spricht über den APIClient mit dem Server.
+/// Hält die Artikel im Speicher und spricht mit genau einer Speicher-Variante (`ItemRepository`).
 @MainActor
 @Observable
 final class ItemStore {
@@ -11,21 +11,28 @@ final class ItemStore {
     /// Ändert sich, wenn eine andere Serveradresse gesetzt wird (Auslöser zum Neuladen).
     private(set) var configurationID = 0
 
-    private(set) var client: APIClient?
+    private(set) var repository: (any ItemRepository)?
+    private var serverURL: URL?
 
     nonisolated init() {}
 
-    func configure(serverURL: String) {
-        let url = APIClient.normalize(serverURL)
-        guard url?.absoluteString != client?.baseURL.absoluteString else { return }
-        client = url.map { APIClient(baseURL: $0) }
+    /// Für Tests: Store mit fester Speicher-Variante.
+    init(repository: any ItemRepository) {
+        self.repository = repository
+    }
+
+    func configure(serverURL raw: String) {
+        let url = APIClient.normalize(raw)
+        guard url?.absoluteString != serverURL?.absoluteString else { return }
+        serverURL = url
+        repository = url.map { ServerRepository(client: APIClient(baseURL: $0)) }
         items = []
         errorMessage = nil
         configurationID += 1
     }
 
     func load() async {
-        guard let client else {
+        guard let repository else {
             items = []
             errorMessage = "Noch keine Serveradresse eingestellt (Tab „Einstellungen“)."
             return
@@ -33,7 +40,7 @@ final class ItemStore {
         isLoading = true
         defer { isLoading = false }
         do {
-            items = try await client.fetchItems()
+            items = try await repository.loadItems()
             errorMessage = nil
         } catch APIError.cancelled {
             // Abgebrochen (z. B. beim Wegwischen von „Ziehen zum Aktualisieren“): kein Fehler.
@@ -42,31 +49,33 @@ final class ItemStore {
         }
     }
 
-    func save(id: Int?, input: ItemInput) async throws {
-        let client = try requireClient()
-        if let id {
-            try await client.updateItem(id: id, input)
+    /// Ändert `item` oder legt, wenn `item` fehlt, einen neuen Artikel mit der UUID `newID` an.
+    /// Das Formular vergibt `newID` einmal und nutzt sie auch bei einem erneuten Versuch.
+    func save(_ item: Item?, newID: UUID, input: ItemInput) async throws {
+        let repository = try requireRepository()
+        if let item {
+            try await repository.updateItem(item, input)
         } else {
-            _ = try await client.createItem(input)
+            try await repository.createItem(id: newID, input)
         }
         await load()
     }
 
-    func delete(id: Int) async throws {
-        let client = try requireClient()
-        try await client.deleteItem(id: id)
-        items.removeAll { $0.id == id }
+    func delete(_ item: Item) async throws {
+        let repository = try requireRepository()
+        try await repository.deleteItem(item)
+        items.removeAll { $0.id == item.id }
     }
 
     func imageURL(for image: ItemImage?) -> URL? {
         guard let image else { return nil }
-        return client?.absoluteURL(image.url)
+        return repository?.imageURL(image)
     }
 
-    private func requireClient() throws -> APIClient {
-        guard let client else {
+    private func requireRepository() throws -> any ItemRepository {
+        guard let repository else {
             throw APIError.network("Noch keine Serveradresse eingestellt.")
         }
-        return client
+        return repository
     }
 }

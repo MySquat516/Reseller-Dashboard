@@ -5,6 +5,10 @@ enum APIError: LocalizedError {
     case network(String)
     case server(String)
     case decoding
+    /// Der Server liefert keine `uuid` (Version vor den UUIDs).
+    case serverTooOld
+    /// HTTP 409: Einen Artikel mit dieser UUID gibt es schon, `existingID` ist seine Nummer auf dem Server.
+    case conflict(existingID: Int, message: String)
 
     var errorDescription: String? {
         switch self {
@@ -12,16 +16,21 @@ enum APIError: LocalizedError {
         case .network(let text): return text
         case .server(let text): return "Der Server meldet: \(text)"
         case .decoding: return "Die Antwort des Servers konnte nicht gelesen werden. Läuft auf dem Server die aktuelle Version?"
+        case .serverTooOld: return "Der Server ist zu alt. Bitte aktualisieren."
+        case .conflict(_, let text): return "Der Server meldet: \(text)"
         }
     }
 }
 
 private struct ServerError: Decodable {
     let error: String
+    let id: Int?
 }
 
-private struct CreatedResponse: Decodable {
+/// Antwort auf `POST /api/items`.
+struct CreatedItem: Decodable, Equatable {
     let id: Int
+    let uuid: UUID
 }
 
 /// Dünne Schicht über die REST-API des Reseller-Dashboards.
@@ -65,9 +74,9 @@ struct APIClient {
         return try decode([Item].self, from: data)
     }
 
-    func createItem(_ input: ItemInput) async throws -> Int {
+    func createItem(_ input: ItemInput) async throws -> CreatedItem {
         let data = try await send("POST", "/api/items", body: try encode(input))
-        return try decode(CreatedResponse.self, from: data).id
+        return try decode(CreatedItem.self, from: data)
     }
 
     func updateItem(id: Int, _ input: ItemInput) async throws {
@@ -89,6 +98,8 @@ struct APIClient {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         do {
             return try decoder.decode(type, from: data)
+        } catch DecodingError.keyNotFound(let key, _) where key.stringValue == "uuid" {
+            throw APIError.serverTooOld
         } catch {
             throw APIError.decoding
         }
@@ -110,8 +121,12 @@ struct APIClient {
                 throw APIError.network("Ungültige Antwort vom Server.")
             }
             guard (200..<300).contains(http.statusCode) else {
-                let message = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
-                throw APIError.server(message ?? "HTTP \(http.statusCode)")
+                let body = try? JSONDecoder().decode(ServerError.self, from: data)
+                let message = body?.error ?? "HTTP \(http.statusCode)"
+                if http.statusCode == 409, let existingID = body?.id {
+                    throw APIError.conflict(existingID: existingID, message: message)
+                }
+                throw APIError.server(message)
             }
             return data
         } catch let error as APIError {

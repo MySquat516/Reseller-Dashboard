@@ -77,13 +77,13 @@ final class DraftTests: XCTestCase {
     }
 
     func testFilterAktivHidesFinished() throws {
-        let json = #"[{"id":1,"title":"A","status":"verkauft","images":[]},{"id":2,"title":"B","status":"online","images":[]}]"#
+        let json = #"[{"id":1,"uuid":"00000000-0000-4000-8000-000000000001","title":"A","status":"verkauft","images":[]},{"id":2,"uuid":"00000000-0000-4000-8000-000000000002","title":"B","status":"online","images":[]}]"#
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let items = try decoder.decode([Item].self, from: Data(json.utf8))
-        XCTAssertEqual(items.filter { ItemFilter.active.matches($0) }.map(\.id), [2])
+        XCTAssertEqual(items.filter { ItemFilter.active.matches($0) }.map(\.serverID), [2])
         XCTAssertEqual(items.filter { ItemFilter.all.matches($0) }.count, 2)
-        XCTAssertEqual(items.filter { ItemFilter.status(.verkauft).matches($0) }.map(\.id), [1])
+        XCTAssertEqual(items.filter { ItemFilter.status(.verkauft).matches($0) }.map(\.serverID), [1])
         XCTAssertTrue(items[0].matches(search: "a"))
         XCTAssertFalse(items[0].matches(search: "xyz"))
     }

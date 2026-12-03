@@ -130,7 +130,7 @@ struct ItemDetailView: View {
 
     private func delete() async {
         do {
-            try await store.delete(id: item.id)
+            try await store.delete(item)
             onDeleted()
         } catch {
             errorText = error.localizedDescription

@@ -74,7 +74,7 @@ final class APIClientTests: XCTestCase {
 
     func testFetchItems() async throws {
         StubURLProtocol.handler = { _ in
-            (200, Data(#"[{"id":1,"title":"A","status":"online","images":[]}]"#.utf8))
+            (200, Data(#"[{"id":1,"uuid":"00000000-0000-4000-8000-000000000001","title":"A","status":"online","images":[]}]"#.utf8))
         }
         let items = try await makeClient().fetchItems()
         XCTAssertEqual(items.map(\.title), ["A"])
@@ -91,11 +91,50 @@ final class APIClientTests: XCTestCase {
         }
     }
 
-    func testCreateReturnsId() async throws {
-        StubURLProtocol.handler = { _ in (201, Data(#"{"id":42}"#.utf8)) }
-        let id = try await makeClient().createItem(Self.sampleInput())
-        XCTAssertEqual(id, 42)
+    func testCreateReturnsIdAndUUID() async throws {
+        StubURLProtocol.handler = { _ in (201, Data(#"{"id":42,"uuid":"0f8fad5b-d9cb-469f-a165-70867728950e"}"#.utf8)) }
+        let created = try await makeClient().createItem(Self.sampleInput())
+        XCTAssertEqual(created, CreatedItem(id: 42, uuid: UUID(uuidString: "0f8fad5b-d9cb-469f-a165-70867728950e")!))
         XCTAssertEqual(StubURLProtocol.lastRequest?.httpMethod, "POST")
+    }
+
+    func testServerWithoutUUIDIsTooOld() async {
+        StubURLProtocol.handler = { _ in (200, Data(#"[{"id":1,"title":"A","status":"online","images":[]}]"#.utf8)) }
+        do {
+            _ = try await makeClient().fetchItems()
+            XCTFail("Fehler erwartet")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Der Server ist zu alt. Bitte aktualisieren.")
+        }
+        // Auch die Antwort beim Anlegen ohne uuid
+        StubURLProtocol.handler = { _ in (201, Data(#"{"id":42}"#.utf8)) }
+        do {
+            _ = try await makeClient().createItem(Self.sampleInput())
+            XCTFail("Fehler erwartet")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Der Server ist zu alt. Bitte aktualisieren.")
+        }
+    }
+
+    func testConflictCarriesExistingID() async {
+        StubURLProtocol.handler = { _ in (409, Data(#"{"error":"Einen Artikel mit dieser UUID gibt es schon","id":17}"#.utf8)) }
+        do {
+            _ = try await makeClient().createItem(Self.sampleInput())
+            XCTFail("Fehler erwartet")
+        } catch APIError.conflict(let existingID, _) {
+            XCTAssertEqual(existingID, 17)
+        } catch {
+            XCTFail("Falscher Fehler: \(error)")
+        }
+    }
+
+    func testInputSendsUUIDOnlyWhenSet() throws {
+        var input = Self.sampleInput()
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as? [String: Any])
+        XCTAssertNil(json["uuid"], "ohne UUID kein Feld")
+        input.uuid = UUID(uuidString: "0F8FAD5B-D9CB-469F-A165-70867728950E")
+        json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as? [String: Any])
+        XCTAssertEqual(json["uuid"] as? String, "0f8fad5b-d9cb-469f-a165-70867728950e", "klein geschrieben")
     }
 
     func testInputEncodesNullsAndSnakeCase() async throws {
@@ -129,7 +168,7 @@ final class APIClientTests: XCTestCase {
         }
     }
 
-    private static func sampleInput() -> ItemInput {
+    static func sampleInput() -> ItemInput {
         ItemInput(title: "A", description: "", size: "", category: "", brand: "", condition: "",
                   status: .zuVersenden, purchasePrice: 8.5, purchaseDate: nil, listingPrice: nil, listedDate: nil,
                   soldPrice: nil, soldDate: nil, platform: "", buyer: "", paymentMethod: "", paymentStatus: "offen",
