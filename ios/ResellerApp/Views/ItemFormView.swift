@@ -1,6 +1,7 @@
+import PhotosUI
 import SwiftUI
 
-/// Formular zum Anlegen (`item == nil`) und Bearbeiten. Bilder folgen in Phase 3.
+/// Formular zum Anlegen (`item == nil`) und Bearbeiten, mit Fotos.
 struct ItemFormView: View {
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -9,12 +10,19 @@ struct ItemFormView: View {
     /// UUID für einen neuen Artikel: einmal vergeben, damit ein erneuter Versuch keinen doppelten Artikel anlegt.
     @State private var newID = UUID()
     @State private var draft: ItemDraft
+    @State private var photos: PhotoEditor
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var isPreparingPhotos = false
+    @State private var photoMessage: String?
+    /// Sortieren der Fotos: Ziehen ohne Bearbeiten-Modus klappt im Formular nicht zuverlässig (auf dem iPhone getestet).
+    @State private var editMode: EditMode = .inactive
     @State private var isSaving = false
     @State private var errorMessage: String?
 
     init(item: Item?) {
         self.item = item
         _draft = State(initialValue: ItemDraft(item: item))
+        _photos = State(initialValue: PhotoEditor(images: item?.images ?? []))
     }
 
     private var conditionOptions: [String] {
@@ -27,6 +35,8 @@ struct ItemFormView: View {
 
     var body: some View {
         Form {
+            photoSection
+
             Section("Artikel") {
                 TextField("Titel", text: $draft.title)
                 TextField("Beschreibung", text: $draft.description, axis: .vertical)
@@ -127,19 +137,138 @@ struct ItemFormView: View {
                     ProgressView()
                 } else {
                     Button("Speichern") { Task { await save() } }
-                        .disabled(!draft.canSave)
+                        .disabled(!draft.canSave || isPreparingPhotos)
                 }
             }
         }
-        .interactiveDismissDisabled(isSaving)
+        .environment(\.editMode, $editMode)
+        .onChange(of: photos.photos.count) { _, count in
+            if count < 2 { editMode = .inactive }
+        }
+        .interactiveDismissDisabled(isSaving || isPreparingPhotos)
+        .onChange(of: pickerItems) { _, selected in
+            guard !selected.isEmpty else { return }
+            Task { await addPhotos(selected) }
+        }
         .alert(
             "Speichern fehlgeschlagen",
             isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
         ) {
-            Button("OK", role: .cancel) {}
+            // Ein erneuter Versuch erledigt nur, was noch fehlt (z. B. die restlichen Fotos).
+            Button("Erneut versuchen") { Task { await save() } }
+            Button("Abbrechen", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    // MARK: Fotos
+
+    private var photoSection: some View {
+        Section {
+            ForEach(Array(photos.photos.enumerated()), id: \.element.id) { index, photo in
+                HStack(spacing: 12) {
+                    photoPreview(photo)
+                        .frame(width: 56, height: 56)
+                        .background(Color.secondary.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(index == 0 ? "Titelbild" : "Foto \(index + 1)")
+                        if case .new = photo {
+                            Text("Wird beim Speichern hinzugefügt").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .onDelete { photos.remove(atOffsets: $0) }
+            .onMove { photos.move(fromOffsets: $0, toOffset: $1) }
+
+            if isPreparingPhotos {
+                HStack {
+                    ProgressView()
+                    Text("Fotos werden vorbereitet …").foregroundStyle(.secondary)
+                }
+            } else if photos.remainingSlots > 0 {
+                PhotosPicker(
+                    selection: $pickerItems,
+                    maxSelectionCount: photos.remainingSlots,
+                    selectionBehavior: .ordered,
+                    matching: .images
+                ) {
+                    Label("Fotos hinzufügen", systemImage: "photo.badge.plus")
+                }
+            }
+
+            if let photoMessage {
+                Label(photoMessage, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(Color.warn)
+            }
+        } header: {
+            HStack {
+                Text("Fotos")
+                Spacer()
+                if photos.photos.count > 1 {
+                    Button(editMode.isEditing ? "Fertig" : "Sortieren") {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
+                    .font(.subheadline.weight(editMode.isEditing ? .semibold : .regular))
+                    .textCase(nil)
+                }
+            }
+        } footer: {
+            if editMode.isEditing {
+                Text("Fotos an den Griffen rechts verschieben. Das erste Foto ist das Titelbild.")
+            } else if photos.photos.count > 1 {
+                Text("Das erste Foto ist das Titelbild. Zum Entfernen nach links wischen.")
+            } else if photos.remainingSlots == 0 {
+                Text("Höchstens \(PhotoEditor.maxCount) Fotos pro Artikel.")
+            }
+        }
+        .disabled(isSaving)
+    }
+
+    @ViewBuilder private func photoPreview(_ photo: PhotoEditor.Photo) -> some View {
+        switch photo {
+        case .saved(let image):
+            PhotoView(url: store.imageURL(for: image), maxPixel: 168)
+        case .new(let new):
+            if let preview = new.preview {
+                Image(decorative: preview, scale: 1).resizable().scaledToFill()
+            } else {
+                Image(systemName: "photo").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Lädt die ausgewählten Fotos und bereitet sie auf (1800 px, JPEG). Gespeichert wird erst mit „Speichern“.
+    private func addPhotos(_ selected: [PhotosPickerItem]) async {
+        isPreparingPhotos = true
+        photoMessage = nil
+        var failed = 0
+        var skipped = 0
+        for pickerItem in selected {
+            guard photos.remainingSlots > 0 else {
+                skipped += 1
+                continue
+            }
+            do {
+                guard let data = try await pickerItem.loadTransferable(type: Data.self) else {
+                    failed += 1
+                    continue
+                }
+                let prepared = try await ImageProcessing.prepare(data)
+                photos.add([PhotoEditor.NewPhoto(jpeg: prepared.jpeg, preview: prepared.preview)])
+            } catch {
+                failed += 1
+            }
+        }
+        var notes: [String] = []
+        if failed > 0 { notes.append(failed == 1 ? "1 Foto konnte nicht geladen werden." : "\(failed) Fotos konnten nicht geladen werden.") }
+        if skipped > 0 { notes.append("Höchstens \(PhotoEditor.maxCount) Fotos pro Artikel, \(skipped) nicht übernommen.") }
+        photoMessage = notes.isEmpty ? nil : notes.joined(separator: " ")
+        pickerItems = []
+        isPreparingPhotos = false
     }
 
     private func moneyField(_ title: String, _ text: Binding<String>) -> some View {
@@ -155,10 +284,11 @@ struct ItemFormView: View {
     }
 
     private func save() async {
+        editMode = .inactive
         isSaving = true
         defer { isSaving = false }
         do {
-            try await store.save(item, newID: newID, input: draft.makeInput())
+            try await store.save(item, newID: newID, input: draft.makeInput(), photos: photos)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

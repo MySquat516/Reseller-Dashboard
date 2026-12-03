@@ -3,11 +3,13 @@ import SQLiteData
 
 enum LocalStorageError: LocalizedError {
     case notFound
+    case tooManyPhotos
     case write(String)
 
     var errorDescription: String? {
         switch self {
         case .notFound: return "Der Artikel wurde auf diesem Gerät nicht gefunden."
+        case .tooManyPhotos: return "Höchstens \(PhotoEditor.maxCount) Fotos pro Artikel."
         case .write(let text): return "Speichern auf diesem Gerät fehlgeschlagen: \(text)"
         }
     }
@@ -17,7 +19,7 @@ enum LocalStorageError: LocalizedError {
 /// Jeder Schreibvorgang läuft in einer Transaktion und setzt `updated_at`.
 struct LocalRepository: ItemRepository {
     let database: any DatabaseWriter
-    /// Ordner für die Fotodateien (`<UUID>.jpg`), kommt mit den Fotos.
+    /// Ordner für die Fotodateien (`<UUID>.jpg`).
     let photosFolder: URL
     /// Uhr für `created_at`/`updated_at`, in Tests austauschbar.
     var now: @Sendable () -> Date = { Date() }
@@ -44,15 +46,23 @@ struct LocalRepository: ItemRepository {
         }
     }
 
-    func createItem(id: UUID, _ input: ItemInput) async throws {
+    func createItem(id: UUID, _ input: ItemInput) async throws -> ItemKey {
         let stamp = Self.timestamp(now())
-        var record = ItemRecord(id: id)
-        Self.apply(input, to: &record)
-        record.createdAt = stamp
-        record.updatedAt = stamp
         try await write { db in
-            try ItemRecord.insert { record }.execute(db)
+            if var existing = try ItemRecord.find(id).fetchOne(db) {
+                // Wie auf dem Server: Gibt es die UUID schon, war es ein früherer Versuch desselben Formulars.
+                Self.apply(input, to: &existing)
+                existing.updatedAt = stamp
+                try ItemRecord.update(existing).execute(db)
+            } else {
+                var record = ItemRecord(id: id)
+                Self.apply(input, to: &record)
+                record.createdAt = stamp
+                record.updatedAt = stamp
+                try ItemRecord.insert { record }.execute(db)
+            }
         }
+        return ItemKey(id: id)
     }
 
     func updateItem(_ item: Item, _ input: ItemInput) async throws {
@@ -66,9 +76,75 @@ struct LocalRepository: ItemRepository {
     }
 
     func deleteItem(_ item: Item) async throws {
-        try await write { db in
+        let filenames = try await write { db in
+            let filenames = try ImageRecord.where { $0.itemID.eq(item.id) }.fetchAll(db).map(\.filename)
             // Die Bildzeilen gehen per ON DELETE CASCADE mit.
             try ItemRecord.find(item.id).delete().execute(db)
+            return filenames
+        }
+        // Dateien erst nach dem erfolgreichen Löschen in der Datenbank entfernen.
+        removeFiles(filenames)
+    }
+
+    // MARK: Fotos
+
+    func addImages(to item: ItemKey, jpegs: [Data]) async throws -> [ItemImage] {
+        guard !jpegs.isEmpty else { return [] }
+        let new = jpegs.map { (id: UUID(), jpeg: $0) }
+        let filenames = new.map { Self.filename(for: $0.id) }
+        do {
+            try FileManager.default.createDirectory(at: photosFolder, withIntermediateDirectories: true)
+            for (photo, filename) in zip(new, filenames) {
+                try photo.jpeg.write(to: photosFolder.appendingPathComponent(filename), options: .atomic)
+            }
+        } catch {
+            removeFiles(filenames)
+            throw LocalStorageError.write(error.localizedDescription)
+        }
+        let stamp = Self.timestamp(now())
+        let ids = new.map(\.id)
+        do {
+            try await write { db in
+                guard var record = try ItemRecord.find(item.id).fetchOne(db) else { throw LocalStorageError.notFound }
+                let existing = try ImageRecord.where { $0.itemID.eq(item.id) }.fetchAll(db)
+                guard existing.count + ids.count <= PhotoEditor.maxCount else { throw LocalStorageError.tooManyPhotos }
+                let start = (existing.map(\.position).max() ?? 0) + 1
+                for (offset, (id, filename)) in zip(ids, filenames).enumerated() {
+                    let row = ImageRecord(id: id, itemID: item.id, filename: filename, position: start + offset)
+                    try ImageRecord.insert { row }.execute(db)
+                }
+                record.updatedAt = stamp
+                try ItemRecord.update(record).execute(db)
+            }
+        } catch {
+            // Dateien ohne Datenbankzeile wieder entfernen.
+            removeFiles(filenames)
+            throw error
+        }
+        return zip(ids, filenames).map { ItemImage(id: $0, serverID: nil, url: $1) }
+    }
+
+    func deleteImage(_ image: ItemImage) async throws {
+        let filename = try await write { db -> String? in
+            guard let row = try ImageRecord.find(image.id).fetchOne(db) else { return nil }
+            try ImageRecord.find(image.id).delete().execute(db)
+            try Self.touch(row.itemID, at: Self.timestamp(now()), db)
+            return row.filename
+        }
+        if let filename { removeFiles([filename]) }
+    }
+
+    func reorderImages(of item: ItemKey, _ order: [ItemImage]) async throws {
+        let stamp = Self.timestamp(now())
+        let ids = order.map(\.id)
+        try await write { db in
+            for (index, id) in ids.enumerated() {
+                try ImageRecord
+                    .where { $0.id.eq(id) && $0.itemID.eq(item.id) }
+                    .update { $0.position = index + 1 }
+                    .execute(db)
+            }
+            try Self.touch(item.id, at: stamp, db)
         }
     }
 
@@ -81,14 +157,30 @@ struct LocalRepository: ItemRepository {
     // MARK: Intern
 
     /// Schreibt in einer Transaktion; Fehler der Datenbank (z. B. Speicher voll) werden zu einer lesbaren Meldung.
-    private func write(_ body: @escaping @Sendable (Database) throws -> Void) async throws {
+    private func write<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
         do {
-            try await database.write(body)
+            return try await database.write(body)
         } catch let error as LocalStorageError {
             throw error
         } catch {
             throw LocalStorageError.write(error.localizedDescription)
         }
+    }
+
+    /// Fotos ändern den Artikel: `updated_at` mitziehen (wichtig für den späteren Abgleich).
+    private static func touch(_ itemID: UUID, at stamp: String, _ db: Database) throws {
+        try ItemRecord.find(itemID).update { $0.updatedAt = stamp }.execute(db)
+    }
+
+    /// Entfernt Fotodateien; fehlende Dateien sind kein Fehler.
+    private func removeFiles(_ filenames: [String]) {
+        for name in filenames where !name.isEmpty && !name.contains("/") {
+            try? FileManager.default.removeItem(at: photosFolder.appendingPathComponent(name))
+        }
+    }
+
+    static func filename(for id: UUID) -> String {
+        id.uuidString.lowercased() + ".jpg"
     }
 
     static func apply(_ input: ItemInput, to record: inout ItemRecord) {

@@ -4,9 +4,10 @@ Native App für iPhone und iPad. Sie speichert die Artikel wahlweise **auf dem G
 oder auf dem eigenen **Reseller-Dashboard-Server** (Node + SQLite, REST-API). Mit Server arbeiten alle Geräte
 und die Webapp mit denselben Daten; unterwegs wie bei der Webapp zuerst das VPN verbinden.
 
-**Stand:** Artikelliste mit Suche, Filter, Anlegen, Bearbeiten, Löschen, in beiden Speicherorten.
-Fotos, Umzug zwischen Gerät und Server, Dashboard, Versandvorlagen und CSV folgen in den nächsten Phasen
-(siehe [Konzept](../docs/superpowers/specs/2026-11-05-lokaler-modus-design.md)).
+**Stand:** Artikelliste mit Suche, Filter, Anlegen, Bearbeiten, Löschen und Fotos, in beiden Speicherorten.
+Fotos kommen über Apples Foto-Auswahl (höchstens 60 pro Artikel) und werden vor dem Speichern auf 1800 px
+verkleinert und als JPEG gespeichert. Umzug zwischen Gerät und Server, Dashboard, Versandvorlagen und CSV folgen in
+den nächsten Phasen (siehe [Konzept](../docs/superpowers/specs/2026-11-05-lokaler-modus-design.md)).
 
 ## Voraussetzungen
 
@@ -67,9 +68,9 @@ einstellen. Zusätzlich in den Target-Einstellungen unter **Info**:
 
 ## Hinweise
 
-- **Daten auf dem Gerät:** liegen in `reseller.sqlite` im App-Ordner. Bis die Umzugs- und Sicherungsfunktion kommt,
-  sind sie nur über das iCloud- bzw. Mac-Backup des Geräts gesichert. Gerät und Server sind bis dahin getrennt:
-  Beim Umschalten wird nichts kopiert.
+- **Daten auf dem Gerät:** liegen in `reseller.sqlite` im App-Ordner, die Fotos im Ordner `uploads/` daneben.
+  Bis die Umzugs- und Sicherungsfunktion kommt, sind sie nur über das iCloud- bzw. Mac-Backup des Geräts gesichert.
+  Gerät und Server sind bis dahin getrennt: Beim Umschalten wird nichts kopiert.
 - **HTTP:** Der Server läuft im Heimnetz ohne HTTPS. Die App erlaubt deshalb unverschlüsselte Verbindungen
   (App Transport Security, siehe `project.yml`). Vor einer Veröffentlichung auf HTTPS umstellen und die
   Ausnahme entfernen.
@@ -88,9 +89,10 @@ ios/
 ├── ResellerApp/
 │   ├── ResellerApp.swift    App-Einstieg (ResellerAppMain)
 │   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift)
-│   ├── Services/            APIClient (REST), ItemRepository (Speicher-Schicht), ItemStore (Zustand)
-│   ├── Support/             Zahlen-, Währungs- und Datumshilfen
+│   ├── Services/            APIClient (REST), ItemRepository (Speicher-Schicht), ItemStore (Zustand),
+│   │                        LocalRepository (Gerät), PhotoEditor (Fotos im Formular)
+│   ├── Support/             Zahlen-, Währungs- und Datumshilfen, Bildaufbereitung
 │   ├── Views/               Oberfläche
 │   └── Assets.xcassets/     App-Icon, Akzentfarbe
-└── ResellerAppTests/        Unit-Tests (Modelle, API-Client mit Stub)
+└── ResellerAppTests/        Unit-Tests (Modelle, API-Client mit Stub, Speicher-Varianten, Fotos)
 ```

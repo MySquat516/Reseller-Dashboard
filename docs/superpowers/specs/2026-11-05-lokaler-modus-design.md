@@ -1,6 +1,6 @@
 # Lokaler Modus und Fotos in der iOS-App (Teil 1 und 2)
 
-Stand: 05.11.2026 · Status: freigegeben am 03.12.2026, Umsetzung läuft (PR 1: Server-UUID)
+Stand: 05.11.2026 · Status: freigegeben und umgesetzt am 03.12.2026 (PR #30 bis #33)
 Grundlage: Brainstorming vom 05.11.2026 (Notizen im claude.ai-Projekt „Reseller-Dashboard“)
 
 ## Ziel

@@ -28,7 +28,7 @@ final class LocalRepositoryTests: XCTestCase {
     func testCreateAndLoadKeepsAllFields() async throws {
         let repository = try makeRepository()
         let id = UUID()
-        try await repository.createItem(id: id, input())
+        _ = try await repository.createItem(id: id, input())
         let items = try await repository.loadItems()
         XCTAssertEqual(items.count, 1)
         let item = try XCTUnwrap(items.first)
@@ -68,7 +68,7 @@ final class LocalRepositoryTests: XCTestCase {
         empty.purchaseDate = nil
         empty.soldPrice = nil
         empty.fees = nil
-        try await repository.createItem(id: UUID(), empty)
+        _ = try await repository.createItem(id: UUID(), empty)
         let item = try await repository.loadItems()[0]
         XCTAssertNil(item.purchasePrice)
         XCTAssertNil(item.purchaseDate)
@@ -80,10 +80,10 @@ final class LocalRepositoryTests: XCTestCase {
     func testNewestFirstAlsoWithinTheSameSecond() async throws {
         let clock = Clock()
         let repository = try makeRepository(clock: clock)
-        try await repository.createItem(id: UUID(), input("Alt"))
+        _ = try await repository.createItem(id: UUID(), input("Alt"))
         clock.date += 60
-        try await repository.createItem(id: UUID(), input("Neu"))
-        try await repository.createItem(id: UUID(), input("Neuer in derselben Sekunde"))
+        _ = try await repository.createItem(id: UUID(), input("Neu"))
+        _ = try await repository.createItem(id: UUID(), input("Neuer in derselben Sekunde"))
         let titles = try await repository.loadItems().map(\.title)
         XCTAssertEqual(titles, ["Neuer in derselben Sekunde", "Neu", "Alt"])
     }
@@ -92,7 +92,7 @@ final class LocalRepositoryTests: XCTestCase {
         let clock = Clock()
         let repository = try makeRepository(clock: clock)
         let id = UUID()
-        try await repository.createItem(id: id, input())
+        _ = try await repository.createItem(id: id, input())
         let before = try await repository.loadItems()[0]
         clock.date += 3600
         var changed = input("Hoodie grau")
@@ -123,25 +123,26 @@ final class LocalRepositoryTests: XCTestCase {
         }
     }
 
-    func testCreatingTheSameUUIDTwiceFailsAndKeepsTheFirst() async throws {
-        let repository = try makeRepository()
+    /// Wie auf dem Server: Dieselbe UUID noch einmal (erneuter Versuch des Formulars) ändert den Artikel,
+    /// statt einen zweiten anzulegen oder abzubrechen.
+    func testCreatingTheSameUUIDAgainUpdatesTheItem() async throws {
+        let clock = Clock()
+        let repository = try makeRepository(clock: clock)
         let id = UUID()
-        try await repository.createItem(id: id, input("Erster"))
-        do {
-            try await repository.createItem(id: id, input("Zweiter"))
-            XCTFail("Fehler erwartet")
-        } catch {
-            XCTAssertTrue(error.localizedDescription.hasPrefix("Speichern auf diesem Gerät fehlgeschlagen"), error.localizedDescription)
-        }
-        let titles = try await repository.loadItems().map(\.title)
-        XCTAssertEqual(titles, ["Erster"])
+        _ = try await repository.createItem(id: id, input("Erster"))
+        clock.date += 3600
+        let key = try await repository.createItem(id: id, input("Zweiter"))
+        XCTAssertEqual(key, ItemKey(id: id))
+        let items = try await repository.loadItems()
+        XCTAssertEqual(items.map(\.title), ["Zweiter"])
+        XCTAssertEqual(items[0].createdAt, "2026-05-28 20:26:40", "Anlegezeit bleibt")
     }
 
     func testDeleteRemovesItemAndItsImageRows() async throws {
         let repository = try makeRepository()
         let keep = UUID(), gone = UUID()
-        try await repository.createItem(id: keep, input("Bleibt"))
-        try await repository.createItem(id: gone, input("Weg"))
+        _ = try await repository.createItem(id: keep, input("Bleibt"))
+        _ = try await repository.createItem(id: gone, input("Weg"))
         try await repository.database.write { db in
             try ImageRecord.insert {
                 ImageRecord(id: UUID(), itemID: gone, filename: "a.jpg", position: 1)
@@ -163,7 +164,7 @@ final class LocalRepositoryTests: XCTestCase {
     func testUnknownStatusFallsBackToLager() async throws {
         let repository = try makeRepository()
         let id = UUID()
-        try await repository.createItem(id: id, input())
+        _ = try await repository.createItem(id: id, input())
         try await repository.database.write { db in
             try db.execute(sql: "UPDATE items SET status = 'irgendwas-neues' WHERE id = ?", arguments: [id.uuidString.lowercased()])
         }
@@ -174,7 +175,7 @@ final class LocalRepositoryTests: XCTestCase {
     func testUUIDsAreStoredLowercaseLikeOnTheServer() async throws {
         let repository = try makeRepository()
         let id = UUID(uuidString: "0F8FAD5B-D9CB-469F-A165-70867728950E")!
-        try await repository.createItem(id: id, input())
+        _ = try await repository.createItem(id: id, input())
         let raw = try await repository.database.read { db in try String.fetchOne(db, sql: "SELECT id FROM items") }
         XCTAssertEqual(raw, "0f8fad5b-d9cb-469f-a165-70867728950e")
     }

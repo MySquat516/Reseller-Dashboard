@@ -71,14 +71,29 @@ final class ItemStore {
         }
     }
 
-    /// Ändert `item` oder legt, wenn `item` fehlt, einen neuen Artikel mit der UUID `newID` an.
-    /// Das Formular vergibt `newID` einmal und nutzt sie auch bei einem erneuten Versuch.
-    func save(_ item: Item?, newID: UUID, input: ItemInput) async throws {
+    /// Ändert `item` oder legt, wenn `item` fehlt, einen neuen Artikel mit der UUID `newID` an, und speichert danach
+    /// die Änderungen an den Fotos. Das Formular vergibt `newID` einmal und nutzt sie auch bei einem erneuten Versuch;
+    /// dann wird nur noch erledigt, was beim letzten Mal gefehlt hat.
+    func save(_ item: Item?, newID: UUID, input: ItemInput, photos: PhotoEditor? = nil) async throws {
         let repository = try requireRepository()
+        let key: ItemKey
         if let item {
             try await repository.updateItem(item, input)
+            key = item.key
         } else {
-            try await repository.createItem(id: newID, input)
+            key = try await repository.createItem(id: newID, input)
+        }
+        if let photos {
+            do {
+                try await photos.save(to: key, using: repository)
+            } catch APIError.cancelled {
+                await load()
+                throw APIError.cancelled
+            } catch {
+                // Der Artikel selbst ist gespeichert und soll in der Liste stehen.
+                await load()
+                throw PhotosNotSavedError(reason: error.localizedDescription)
+            }
         }
         await load()
     }

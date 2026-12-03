@@ -8,26 +8,18 @@ struct ItemDetailView: View {
     @State private var showingEdit = false
     @State private var confirmDelete = false
     @State private var errorText: String?
+    @State private var photoIndex = 0
+    @State private var showingPhotos = false
+
+    private var photoURLs: [URL?] { item.images.map { store.imageURL(for: $0) } }
 
     var body: some View {
         List {
-            if let url = store.imageURL(for: item.images.first) {
+            if !item.images.isEmpty {
                 Section {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit()
-                        case .failure:
-                            Image(systemName: "photo").foregroundStyle(.secondary)
-                        default:
-                            ProgressView()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: 280)
-                    .listRowInsets(EdgeInsets())
-                    if item.images.count > 1 {
-                        Text("\(item.images.count) Bilder").font(.caption).foregroundStyle(.secondary)
-                    }
+                    PhotoPager(urls: photoURLs, selection: $photoIndex) { showingPhotos = true }
+                        .frame(height: 320)
+                        .listRowInsets(EdgeInsets())
                 }
             }
 
@@ -99,10 +91,16 @@ struct ItemDetailView: View {
         .sheet(isPresented: $showingEdit) {
             NavigationStack { ItemFormView(item: item) }
         }
+        .fullScreenCover(isPresented: $showingPhotos) {
+            PhotoViewer(urls: photoURLs, selection: min(photoIndex, max(item.images.count - 1, 0)))
+        }
+        .onChange(of: item.images.map(\.id)) { _, ids in
+            if photoIndex >= ids.count { photoIndex = 0 }
+        }
         .confirmationDialog("Artikel löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Löschen", role: .destructive) { Task { await delete() } }
         } message: {
-            Text("„\(item.title)“ und seine Bilder werden auf dem Server gelöscht.")
+            Text("„\(item.title)“ und seine Fotos werden \(store.mode == .local ? "auf diesem Gerät" : "auf dem Server") gelöscht.")
         }
         .alert(
             "Fehler",
