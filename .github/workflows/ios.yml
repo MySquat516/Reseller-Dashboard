@@ -1,12 +1,20 @@
 name: iOS
 
 # Baut die App und führt die Unit-Tests auf einem macOS-Runner aus (nur wenn sich ios/ ändert).
+# push nur auf main: Für Branches mit Pull Request läuft der Workflow über pull_request. Sonst startet jeder Push zwei
+# Läufe, die um die knappen macOS-Runner konkurrieren (am 02./03.12.2026 wurde dabei je einer nach 15 Minuten
+# Warten abgebrochen). Ein neuer Push bricht den noch laufenden Lauf desselben Branches ab.
 on:
   push:
+    branches: [main]
     paths: ['ios/**', '.github/workflows/ios.yml']
   pull_request:
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 # Xcode und Simulator fest einstellen, statt sich auf die Standardversion des Runners zu verlassen.
 # Mit der Standardversion (Xcode 16.4) fand der Runner am 05.11.2026 zweimal keinen Simulator.
@@ -30,6 +38,17 @@ jobs:
       - name: Projekt erzeugen
         working-directory: ios
         run: xcodegen generate
+      # Simulator über seine UDID ansprechen und vorher hochfahren: Über den Namen fand xcodebuild ihn auf frisch
+      # gestarteten Runnern zeitweise nicht, obwohl simctl ihn auflistete (03.12.2026).
+      - name: Simulator starten
+        run: |
+          RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-${SIM_OS//./-}"
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r --arg rt "$RUNTIME" --arg name "$SIM_DEVICE" '.devices[$rt][]? | select(.name == $name) | .udid' | head -n 1)
+          if [ -z "$UDID" ]; then echo "Kein Simulator „$SIM_DEVICE“ mit iOS $SIM_OS gefunden"; exit 1; fi
+          echo "Simulator: $UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
       - name: Bauen und testen
         working-directory: ios
         run: |
@@ -37,7 +56,7 @@ jobs:
           xcodebuild test \
             -project ResellerApp.xcodeproj \
             -scheme ResellerApp \
-            -destination "platform=iOS Simulator,name=$SIM_DEVICE,OS=$SIM_OS" \
+            -destination "id=$SIM_UDID" \
             CODE_SIGNING_ALLOWED=NO | tail -n 80
       - name: Vorhandene Simulatoren anzeigen (nur bei Fehler)
         if: failure()
