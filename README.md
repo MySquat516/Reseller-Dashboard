@@ -292,13 +292,13 @@ The preview lists them.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/items` | all items including images |
+| GET | `/api/items` | all items including images; every item and image has a fixed `uuid` besides its `id` |
 | GET | `/api/items/:id` | one item including images |
-| POST | `/api/items` | create an item |
-| PUT | `/api/items/:id` | update an item |
-| POST | `/api/items/:id/duplicate` | create a copy: description, purchase details, listing price, notes and photos are copied, status `lager`, sale and shipping details empty; response `{ id, images, skippedImages }` |
+| POST | `/api/items` | create an item; optionally send a `uuid` (otherwise the server assigns one), invalid → 400, already taken → 409 with `{ error, id }`; response `{ id, uuid }` |
+| PUT | `/api/items/:id` | update an item (the `uuid` never changes) |
+| POST | `/api/items/:id/duplicate` | create a copy: description, purchase details, listing price, notes and photos are copied, status `lager`, sale and shipping details empty; response `{ id, uuid, images, skippedImages }` |
 | DELETE | `/api/items/:id` | delete an item and its images |
-| POST | `/api/items/:id/images` | upload images (multipart, field `images`) |
+| POST | `/api/items/:id/images` | upload images (multipart, field `images`); response `{ uploaded, ids, images: [{ id, uuid, url }] }` |
 | DELETE | `/api/images/:id` | delete a single image |
 | PUT | `/api/items/:id/images/order` | save the image order |
 | GET | `/api/stats?period=month\|3m\|year\|all&dead=7..365` | key figures for the dashboard (without `dead`: the setting is used) |
