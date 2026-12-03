@@ -298,13 +298,13 @@ Die Vorschau nennt sie.
 
 | Methode | Pfad | Zweck |
 |---|---|---|
-| GET | `/api/items` | alle Artikel inkl. Bilder |
+| GET | `/api/items` | alle Artikel inkl. Bilder; jeder Artikel und jedes Bild hat neben `id` eine feste `uuid` |
 | GET | `/api/items/:id` | ein Artikel inkl. Bilder |
-| POST | `/api/items` | Artikel anlegen |
-| PUT | `/api/items/:id` | Artikel ändern |
-| POST | `/api/items/:id/duplicate` | Kopie anlegen: Beschreibung, Einkaufsdaten, Einstellpreis, Notizen und Fotos werden übernommen, Status `lager`, Verkaufs- und Versanddaten leer; Antwort `{ id, images, skippedImages }` |
+| POST | `/api/items` | Artikel anlegen; optional `uuid` mitschicken (sonst vergibt der Server eine), ungültig → 400, schon vergeben → 409 mit `{ error, id }`; Antwort `{ id, uuid }` |
+| PUT | `/api/items/:id` | Artikel ändern (die `uuid` bleibt immer gleich) |
+| POST | `/api/items/:id/duplicate` | Kopie anlegen: Beschreibung, Einkaufsdaten, Einstellpreis, Notizen und Fotos werden übernommen, Status `lager`, Verkaufs- und Versanddaten leer; Antwort `{ id, uuid, images, skippedImages }` |
 | DELETE | `/api/items/:id` | Artikel samt Bildern löschen |
-| POST | `/api/items/:id/images` | Bilder hochladen (multipart, Feld `images`) |
+| POST | `/api/items/:id/images` | Bilder hochladen (multipart, Feld `images`); Antwort `{ uploaded, ids, images: [{ id, uuid, url }] }` |
 | DELETE | `/api/images/:id` | einzelnes Bild löschen |
 | PUT | `/api/items/:id/images/order` | Bildreihenfolge speichern |
 | GET | `/api/stats?period=month\|3m\|year\|all&dead=7..365` | Kennzahlen fürs Dashboard (`dead` fehlt: Einstellung) |

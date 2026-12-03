@@ -297,7 +297,8 @@ describe('Rundlauf: Export -> Import in eine zweite Instanz', () => {
       assert.equal(dry.json.valid, 7);
       const r = await t.request('POST', '/api/import.csv', { body: exported, headers: { 'content-type': 'text/csv' } });
       assert.equal(r.json.imported, 7);
-      const strip = it => { const { id, created_at, images, ...rest } = it; return rest; };
+      // uuid gehört wie id nicht zur CSV: Importierte Artikel sind neue Artikel und bekommen eine eigene
+      const strip = it => { const { id, uuid, created_at, images, ...rest } = it; return rest; };
       const src = (await s.get('/api/items')).json.map(strip);
       const dst = (await t.get('/api/items')).json.map(strip);
       assert.equal(dst.length, 7);

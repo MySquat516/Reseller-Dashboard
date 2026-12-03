@@ -63,6 +63,23 @@ for (const [col, def] of [['carrier', "TEXT DEFAULT ''"], ['tracking_number', "T
   if (!have.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${def}`);
 }
 
+// UUID für Artikel und Bilder: bleibt über Geräte und Umzüge hinweg gleich (die iOS-App nutzt sie lokal als Schlüssel).
+// Bestehende Zeilen bekommen beim Start eine; danach vergibt ein Trigger sie bei jedem INSERT ohne UUID. Damit sind
+// alle Wege abgedeckt: Anlegen, Kopie, CSV-Import, Bild-Upload und das Einspielen alter Backups ohne uuid-Spalte.
+// UUID v4 direkt in SQL: Version 4 an Stelle 13, Variante 8/9/a/b an Stelle 17 (random() & 3 kann nicht überlaufen).
+const UUID_SQL = `lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2)
+  || '-' || substr('89ab', 1 + (random() & 3), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))`;
+for (const table of ['items', 'images']) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === 'uuid')) db.exec(`ALTER TABLE ${table} ADD COLUMN uuid TEXT`);
+  db.exec(`
+    UPDATE ${table} SET uuid = ${UUID_SQL} WHERE uuid IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS ${table}_uuid ON ${table}(uuid);
+    CREATE TRIGGER IF NOT EXISTS ${table}_uuid_fill AFTER INSERT ON ${table} WHEN NEW.uuid IS NULL
+    BEGIN UPDATE ${table} SET uuid = ${UUID_SQL} WHERE id = NEW.id; END;
+  `);
+}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const FIELDS = [
   'title', 'description', 'size', 'category', 'brand', 'condition', 'status',
   'purchase_price', 'purchase_date', 'listing_price', 'listed_date',
@@ -227,7 +244,7 @@ app.put('/api/settings', (req, res) => {
 function withImages(items) {
   const imgs = db.prepare('SELECT * FROM images ORDER BY position, id').all();
   const map = {};
-  for (const i of imgs) (map[i.item_id] ||= []).push({ id: i.id, url: '/uploads/' + i.filename });
+  for (const i of imgs) (map[i.item_id] ||= []).push({ id: i.id, uuid: i.uuid, url: '/uploads/' + i.filename });
   return items.map(it => ({ ...it, images: map[it.id] || [] }));
 }
 
@@ -244,11 +261,20 @@ app.get('/api/items/:id', (req, res) => {
 app.post('/api/items', (req, res) => {
   const data = clean(req.body);
   if (!data.title) return res.status(400).json({ error: 'Titel fehlt' });
+  // Optional: UUID vom Client (die iOS-App vergibt sie selbst). Fehlt sie, setzt der Trigger eine.
+  const uuid = req.body.uuid;
+  if (uuid != null) {
+    if (typeof uuid !== 'string' || !UUID_RE.test(uuid)) return res.status(400).json({ error: 'Ungültige UUID' });
+    data.uuid = uuid.toLowerCase();
+    const taken = db.prepare('SELECT id FROM items WHERE uuid = ?').get(data.uuid);
+    if (taken) return res.status(409).json({ error: 'Einen Artikel mit dieser UUID gibt es schon', id: taken.id });
+  }
   const cols = Object.keys(data);
   const info = db.prepare(
     `INSERT INTO items (${cols.join(',')}) VALUES (${cols.map(c => '@' + c).join(',')})`
   ).run(data);
-  res.status(201).json({ id: info.lastInsertRowid });
+  const { uuid: saved } = db.prepare('SELECT uuid FROM items WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ id: info.lastInsertRowid, uuid: saved });
 });
 
 app.put('/api/items/:id', (req, res) => {
@@ -290,7 +316,8 @@ app.post('/api/items/:id/duplicate', (req, res) => {
       copied.forEach((name, i) => ins.run(newId, name, i + 1));
       return newId;
     })();
-    res.status(201).json({ id, images: copied.length, skippedImages: skipped });
+    const { uuid } = db.prepare('SELECT uuid FROM items WHERE id = ?').get(id);
+    res.status(201).json({ id, uuid, images: copied.length, skippedImages: skipped });
   } catch (err) {
     copied.forEach(name => fs.unlink(path.join(UPLOAD_DIR, name), () => {}));
     throw err;
@@ -335,7 +362,9 @@ app.post('/api/items/:id/images', upload.array('images', 40), (req, res) => {
   const pos = db.prepare('SELECT COALESCE(MAX(position),0) p FROM images WHERE item_id = ?').get(it.id).p;
   const ins = db.prepare('INSERT INTO images (item_id, filename, position) VALUES (?,?,?)');
   const ids = files.map((f, i) => Number(ins.run(it.id, f.filename, pos + i + 1).lastInsertRowid));
-  res.status(201).json({ uploaded: files.length, ids });
+  const uuidOf = db.prepare('SELECT uuid FROM images WHERE id = ?');
+  const images = files.map((f, i) => ({ id: ids[i], uuid: uuidOf.get(ids[i]).uuid, url: '/uploads/' + f.filename }));
+  res.status(201).json({ uploaded: files.length, ids, images });
 });
 
 app.delete('/api/images/:id', (req, res) => {
