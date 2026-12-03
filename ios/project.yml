@@ -16,12 +16,20 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
+# Lokaler Speicher (SQLite) für den Modus „Auf diesem Gerät“. Die Pakete nutzen Swift-Makros: Beim ersten Bauen in
+# Xcode einmal freigeben („Trust & Enable“), danach baut auch xcodebuild. Die CI nutzt -skipMacroValidation.
+packages:
+  SQLiteData:
+    url: https://github.com/pointfreeco/sqlite-data
+    from: 1.13.0
 targets:
   ResellerApp:
     type: application
     platform: iOS
     sources:
       - ResellerApp
+    dependencies:
+      - package: SQLiteData
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)            # eigenen Wert in Config/Local.xcconfig setzen

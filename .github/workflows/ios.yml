@@ -51,12 +51,15 @@ jobs:
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
       - name: Bauen und testen
         working-directory: ios
+        # -skipMacroValidation: Die Pakete SQLiteData/StructuredQueries nutzen Swift-Makros. Lokal gibt man sie in
+        # Xcode einmal frei („Trust & Enable“); auf dem Runner kann niemand klicken.
         run: |
           set -o pipefail
           xcodebuild test \
             -project ResellerApp.xcodeproj \
             -scheme ResellerApp \
             -destination "id=$SIM_UDID" \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO | tail -n 80
       - name: Vorhandene Simulatoren anzeigen (nur bei Fehler)
         if: failure()

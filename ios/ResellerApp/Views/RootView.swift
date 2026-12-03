@@ -5,8 +5,9 @@ struct RootView: View {
         case items, dashboard, settings
     }
 
-    /// Ohne Serveradresse startet die App direkt in den Einstellungen.
-    @State private var tab: Tab = (UserDefaults.standard.string(forKey: "serverURL") ?? "").isEmpty ? .settings : .items
+    /// Die Einstellungen öffnen sich nur, wenn die App auf den Server zeigt, aber keine Adresse hat.
+    /// Im lokalen Modus startet sie in der Artikelliste.
+    @State private var tab: Tab = StorageMode.needsSetup() ? .settings : .items
 
     var body: some View {
         TabView(selection: $tab) {
