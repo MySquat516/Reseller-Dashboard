@@ -23,6 +23,10 @@ struct LocalRepository: ItemRepository {
     let photosFolder: URL
     /// Uhr für `created_at`/`updated_at`, in Tests austauschbar.
     var now: @Sendable () -> Date = { Date() }
+    /// UserDefaults-Bereich für die Einstellungen, `nil` = Standard der App (in Tests ein eigener).
+    var settingsSuite: String?
+
+    static let settingsKey = "dashboardSettings"
 
     /// Die Datenbank der App im Ordner Application Support.
     static func openDefault() throws -> LocalRepository {
@@ -152,6 +156,24 @@ struct LocalRepository: ItemRepository {
         // Lokal ist `url` der Dateiname im Fotoordner. Nur einfache Namen, keine Pfade.
         guard !image.url.isEmpty, !image.url.contains("/") else { return nil }
         return photosFolder.appendingPathComponent(image.url)
+    }
+
+    // MARK: Einstellungen
+
+    // Auf dem Gerät in den UserDefaults. Mit Teil 3 (Umzug und Sicherungsdatei) kommen sie mit in die Sicherung.
+
+    func loadSettings() async throws -> DashboardSettings {
+        guard let data = settingsDefaults.data(forKey: Self.settingsKey) else { return DashboardSettings() }
+        return (try? JSONDecoder().decode(DashboardSettings.self, from: data)) ?? DashboardSettings()
+    }
+
+    func saveSettings(_ settings: DashboardSettings) async throws -> DashboardSettings {
+        settingsDefaults.set(try JSONEncoder().encode(settings), forKey: Self.settingsKey)
+        return settings
+    }
+
+    private var settingsDefaults: UserDefaults {
+        settingsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
     }
 
     // MARK: Intern

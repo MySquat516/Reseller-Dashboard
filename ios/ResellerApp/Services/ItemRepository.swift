@@ -18,6 +18,11 @@ protocol ItemRepository: Sendable {
     /// Speichert die Reihenfolge; das erste Foto ist das Titelbild.
     func reorderImages(of item: ItemKey, _ order: [ItemImage]) async throws
     func imageURL(_ image: ItemImage) -> URL?
+
+    /// Einstellungen fürs Dashboard. Mit Server dieselben wie in der Webapp.
+    func loadSettings() async throws -> DashboardSettings
+    /// Speichert und gibt den gespeicherten Stand zurück. Geprüft wird vorher (`DashboardSettings.validated`).
+    func saveSettings(_ settings: DashboardSettings) async throws -> DashboardSettings
 }
 
 /// Was die Speicher-Varianten brauchen, um einen Artikel wiederzufinden: die UUID und (auf dem Server) seine Nummer.
@@ -84,6 +89,19 @@ struct ServerRepository: ItemRepository {
 
     func imageURL(_ image: ItemImage) -> URL? {
         client.absoluteURL(image.url)
+    }
+
+    func loadSettings() async throws -> DashboardSettings {
+        do {
+            return try await client.fetchSettings()
+        } catch APIError.notFound {
+            // Sehr alter Server ohne Einstellungen: Standardwerte, das Dashboard funktioniert trotzdem.
+            return DashboardSettings()
+        }
+    }
+
+    func saveSettings(_ settings: DashboardSettings) async throws -> DashboardSettings {
+        try await client.saveSettings(settings)
     }
 
     private func serverID(of item: ItemKey) throws -> Int {

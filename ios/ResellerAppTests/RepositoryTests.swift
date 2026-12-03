@@ -274,6 +274,21 @@ final class FakeRepository: ItemRepository, @unchecked Sendable {
         photoCalls.append("ordnen " + order.map(\.url).joined(separator: ","))
     }
 
+    var storedSettings = DashboardSettings()
+    var settingsError: Error?
+    var savedSettings: [DashboardSettings] = []
+
+    func loadSettings() async throws -> DashboardSettings {
+        if let settingsError { throw settingsError }
+        return storedSettings
+    }
+
+    func saveSettings(_ settings: DashboardSettings) async throws -> DashboardSettings {
+        savedSettings.append(settings)
+        storedSettings = settings
+        return settings
+    }
+
     func imageCount(of id: UUID) -> Int {
         items.first { $0.id == id }?.images.count ?? 0
     }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
+    @Environment(ItemStore.self) private var store
     private enum Tab: Hashable {
         case items, dashboard, settings
     }
@@ -29,6 +30,10 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label("Einstellungen", systemImage: "gearshape") }
                 .tag(Tab.settings)
+        }
+        // Einstellungen fürs Dashboard: beim Start und nach jedem Wechsel von Speicherort oder Serveradresse.
+        .task(id: store.configurationID) {
+            await store.loadSettings()
         }
     }
 }
