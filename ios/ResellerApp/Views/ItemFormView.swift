@@ -5,13 +5,15 @@ struct ItemFormView: View {
     @Environment(ItemStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    private let itemID: Int?
+    private let item: Item?
+    /// UUID für einen neuen Artikel: einmal vergeben, damit ein erneuter Versuch keinen doppelten Artikel anlegt.
+    @State private var newID = UUID()
     @State private var draft: ItemDraft
     @State private var isSaving = false
     @State private var errorMessage: String?
 
     init(item: Item?) {
-        itemID = item?.id
+        self.item = item
         _draft = State(initialValue: ItemDraft(item: item))
     }
 
@@ -111,7 +113,7 @@ struct ItemFormView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(itemID == nil ? "Neuer Artikel" : "Bearbeiten")
+        .navigationTitle(item == nil ? "Neuer Artikel" : "Bearbeiten")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: draft.soldPrice) { _, _ in
             draft.applySoldPriceRule()
@@ -156,7 +158,7 @@ struct ItemFormView: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await store.save(id: itemID, input: draft.makeInput())
+            try await store.save(item, newID: newID, input: draft.makeInput())
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

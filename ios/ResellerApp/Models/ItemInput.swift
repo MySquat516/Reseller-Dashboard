@@ -2,6 +2,7 @@ import Foundation
 
 /// Der Body für `POST /api/items` und `PUT /api/items/:id`.
 /// Leere Zahlen und Daten werden bewusst als `null` gesendet, damit der Server sie leert.
+/// `uuid` wird nur beim Anlegen gesetzt und gesendet; beim Ändern bleibt sie weg (der Server ändert sie ohnehin nie).
 struct ItemInput: Encodable {
     var title: String
     var description: String
@@ -25,6 +26,7 @@ struct ItemInput: Encodable {
     var carrier: String
     var trackingNumber: String
     var notes: String
+    var uuid: UUID? = nil
 
     enum CodingKeys: String, CodingKey {
         case title, description, size, category, brand, condition, status
@@ -41,7 +43,7 @@ struct ItemInput: Encodable {
         case shippingCost = "shipping_cost"
         case carrier
         case trackingNumber = "tracking_number"
-        case notes
+        case notes, uuid
     }
 
     func encode(to encoder: Encoder) throws {
@@ -68,6 +70,9 @@ struct ItemInput: Encodable {
         try c.encode(carrier, forKey: .carrier)
         try c.encode(trackingNumber, forKey: .trackingNumber)
         try c.encode(notes, forKey: .notes)
+        if let uuid {
+            try c.encode(uuid.uuidString.lowercased(), forKey: .uuid)
+        }
     }
 
     private static func put<T: Encodable>(_ value: T?, _ key: CodingKeys,

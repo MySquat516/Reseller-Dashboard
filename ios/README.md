@@ -80,7 +80,7 @@ ios/
 ├── ResellerApp/
 │   ├── ResellerApp.swift    App-Einstieg (ResellerAppMain)
 │   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift)
-│   ├── Services/            APIClient (REST), ItemStore (Zustand)
+│   ├── Services/            APIClient (REST), ItemRepository (Speicher-Schicht), ItemStore (Zustand)
 │   ├── Support/             Zahlen-, Währungs- und Datumshilfen
 │   ├── Views/               Oberfläche
 │   └── Assets.xcassets/     App-Icon, Akzentfarbe

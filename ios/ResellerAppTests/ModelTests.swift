@@ -10,16 +10,16 @@ final class ModelTests: XCTestCase {
 
     private let sampleJSON = """
     [{
-      "id": 7, "title": "Nike Hoodie", "description": "", "size": "M", "category": "Pullover",
+      "id": 7, "uuid": "0f8fad5b-d9cb-469f-a165-70867728950e", "title": "Nike Hoodie", "description": "", "size": "M", "category": "Pullover",
       "brand": "Nike", "condition": "Gut", "status": "zu_versenden",
       "purchase_price": 8.5, "purchase_date": "2026-09-01", "listing_price": 30, "listed_date": "2026-09-02",
       "sold_price": 25, "sold_date": "2026-10-12", "platform": "Vinted", "buyer": "", "payment_method": "PayPal",
       "payment_status": "offen", "fees": 1.5, "shipping_cost": 4.19, "carrier": "DHL", "tracking_number": "00340 43/12",
       "notes": "", "created_at": "2026-09-01 10:00:00",
-      "images": [{"id": 3, "url": "/uploads/abc.jpg"}]
+      "images": [{"id": 3, "uuid": "7c9e6679-7425-40de-944b-e07fc1f90ae7", "url": "/uploads/abc.jpg"}]
     },
     {
-      "id": 8, "title": "Ohne Preise", "status": "irgendwas-neues", "purchase_price": null,
+      "id": 8, "uuid": "16FD2706-8BAF-433B-82EB-8C7FADA847DA", "title": "Ohne Preise", "status": "irgendwas-neues", "purchase_price": null,
       "listing_price": null, "listed_date": null, "sold_price": null, "images": []
     }]
     """
@@ -28,7 +28,12 @@ final class ModelTests: XCTestCase {
         let items = try decoder().decode([Item].self, from: Data(sampleJSON.utf8))
         XCTAssertEqual(items.count, 2)
         let a = items[0]
-        XCTAssertEqual(a.id, 7)
+        XCTAssertEqual(a.id, UUID(uuidString: "0f8fad5b-d9cb-469f-a165-70867728950e"))
+        XCTAssertEqual(a.serverID, 7)
+        XCTAssertEqual(a.images.first?.id, UUID(uuidString: "7c9e6679-7425-40de-944b-e07fc1f90ae7"))
+        XCTAssertEqual(a.images.first?.serverID, 3)
+        XCTAssertEqual(items[1].id, UUID(uuidString: "16fd2706-8baf-433b-82eb-8c7fada847da"), "Groß- und Kleinschreibung egal")
+        XCTAssertEqual(items[1].serverID, 8)
         XCTAssertEqual(a.status, .zuVersenden)
         XCTAssertEqual(a.purchasePrice, 8.5)
         XCTAssertEqual(a.trackingNumber, "00340 43/12")

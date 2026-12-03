@@ -3,7 +3,7 @@ import SwiftUI
 /// Liste links, Details rechts (iPad). Auf dem iPhone wird daraus automatisch eine Navigation mit Zurück-Taste.
 struct ItemsView: View {
     @Environment(ItemStore.self) private var store
-    @State private var selection: Int?
+    @State private var selection: Item.ID?
     @State private var search = ""
     @State private var filter: ItemFilter = .active
     @State private var showingNew = false
@@ -135,7 +135,7 @@ struct ItemsView: View {
 
     private func delete(_ item: Item) async {
         do {
-            try await store.delete(id: item.id)
+            try await store.delete(item)
             if selection == item.id { selection = nil }
         } catch {
             store.errorMessage = error.localizedDescription
