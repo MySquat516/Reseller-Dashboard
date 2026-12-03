@@ -1,31 +1,53 @@
 import Foundation
 import Observation
 
-/// Hält die Artikel im Speicher und spricht mit genau einer Speicher-Variante (`ItemRepository`).
+/// Hält die Artikel im Speicher und spricht mit genau einer Speicher-Variante (`ItemRepository`), je nach Modus.
 @MainActor
 @Observable
 final class ItemStore {
     private(set) var items: [Item] = []
     private(set) var isLoading = false
     var errorMessage: String?
-    /// Ändert sich, wenn eine andere Serveradresse gesetzt wird (Auslöser zum Neuladen).
+    /// Ändert sich, wenn Modus oder Serveradresse wechseln (Auslöser zum Neuladen).
     private(set) var configurationID = 0
 
+    private(set) var mode: StorageMode?
     private(set) var repository: (any ItemRepository)?
     private var serverURL: URL?
+    /// Die lokale Datenbank wird nur einmal geöffnet und beim Hin- und Herschalten weiterverwendet.
+    private var localRepository: LocalRepository?
+    /// Meldung, wenn die lokale Datenbank nicht geöffnet werden konnte (die Datei bleibt dann unangetastet).
+    private var setupError: String?
+    private let openLocal: () throws -> LocalRepository
 
-    nonisolated init() {}
+    nonisolated init(openLocal: @escaping () throws -> LocalRepository = LocalRepository.openDefault) {
+        self.openLocal = openLocal
+    }
 
     /// Für Tests: Store mit fester Speicher-Variante.
     init(repository: any ItemRepository) {
+        self.openLocal = LocalRepository.openDefault
         self.repository = repository
     }
 
-    func configure(serverURL raw: String) {
-        let url = APIClient.normalize(raw)
-        guard url?.absoluteString != serverURL?.absoluteString else { return }
+    func configure(mode: StorageMode, serverURL raw: String) {
+        let url = mode == .server ? APIClient.normalize(raw) : nil
+        guard mode != self.mode || url?.absoluteString != serverURL?.absoluteString else { return }
+        self.mode = mode
         serverURL = url
-        repository = url.map { ServerRepository(client: APIClient(baseURL: $0)) }
+        setupError = nil
+        switch mode {
+        case .server:
+            repository = url.map { ServerRepository(client: APIClient(baseURL: $0)) }
+        case .local:
+            do {
+                if localRepository == nil { localRepository = try openLocal() }
+                repository = localRepository
+            } catch {
+                repository = nil
+                setupError = "Die Daten auf diesem Gerät konnten nicht geöffnet werden: \(error.localizedDescription)"
+            }
+        }
         items = []
         errorMessage = nil
         configurationID += 1
@@ -34,7 +56,7 @@ final class ItemStore {
     func load() async {
         guard let repository else {
             items = []
-            errorMessage = "Noch keine Serveradresse eingestellt (Tab „Einstellungen“)."
+            errorMessage = setupError ?? "Noch keine Serveradresse eingestellt (Tab „Einstellungen“)."
             return
         }
         isLoading = true
@@ -74,7 +96,7 @@ final class ItemStore {
 
     private func requireRepository() throws -> any ItemRepository {
         guard let repository else {
-            throw APIError.network("Noch keine Serveradresse eingestellt.")
+            throw APIError.network(setupError ?? "Noch keine Serveradresse eingestellt.")
         }
         return repository
     }

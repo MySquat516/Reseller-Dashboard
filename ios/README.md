@@ -1,11 +1,12 @@
 # Reseller – iOS/iPadOS-App (SwiftUI)
 
-Native App für iPhone und iPad. Sie ist ein Client für den bestehenden Reseller-Dashboard-Server
-(Node + SQLite): Die Daten bleiben auf dem Server, die App ruft die REST-API auf.
-Unterwegs wie bei der Webapp zuerst das VPN verbinden.
+Native App für iPhone und iPad. Sie speichert die Artikel wahlweise **auf dem Gerät** (Standard, ohne Server)
+oder auf dem eigenen **Reseller-Dashboard-Server** (Node + SQLite, REST-API). Mit Server arbeiten alle Geräte
+und die Webapp mit denselben Daten; unterwegs wie bei der Webapp zuerst das VPN verbinden.
 
-**Stand:** Phase 0–2 (Gerüst, API-Schicht, Artikelliste mit Suche, Filter, Anlegen, Bearbeiten, Löschen).
-Fotos, Dashboard, Versandvorlagen und CSV folgen in den nächsten Phasen.
+**Stand:** Artikelliste mit Suche, Filter, Anlegen, Bearbeiten, Löschen, in beiden Speicherorten.
+Fotos, Umzug zwischen Gerät und Server, Dashboard, Versandvorlagen und CSV folgen in den nächsten Phasen
+(siehe [Konzept](../docs/superpowers/specs/2026-11-05-lokaler-modus-design.md)).
 
 ## Voraussetzungen
 
@@ -42,8 +43,12 @@ Danach:
 2. iPhone oder iPad per Kabel anschließen, oben als Ziel auswählen, **Run** (⌘R).
 3. Beim ersten Start auf dem Gerät: Einstellungen → Allgemein → VPN & Geräteverwaltung →
    Entwicklerzertifikat vertrauen.
-4. In der App im Tab **Einstellungen** die Serveradresse eintragen (z. B. `http://192.168.1.20:3000`)
-   und **Verbindung testen**.
+4. Ohne Server ist die App sofort einsatzbereit („Auf diesem Gerät“). Für den Server im Tab **Einstellungen**
+   „Mein Server“ wählen, die Adresse eintragen (z. B. `http://192.168.1.20:3000`) und **Verbindung testen**.
+   Erst nach einem erfolgreichen Test schaltet die App auf den Server um.
+
+Beim ersten Bauen fragt Xcode, ob es die Makros der Pakete SQLiteData/StructuredQueries ausführen darf
+(„Trust & Enable“). Die lokale Datenbank braucht sie.
 
 Tests: ⌘U in Xcode oder
 
@@ -62,6 +67,9 @@ einstellen. Zusätzlich in den Target-Einstellungen unter **Info**:
 
 ## Hinweise
 
+- **Daten auf dem Gerät:** liegen in `reseller.sqlite` im App-Ordner. Bis die Umzugs- und Sicherungsfunktion kommt,
+  sind sie nur über das iCloud- bzw. Mac-Backup des Geräts gesichert. Gerät und Server sind bis dahin getrennt:
+  Beim Umschalten wird nichts kopiert.
 - **HTTP:** Der Server läuft im Heimnetz ohne HTTPS. Die App erlaubt deshalb unverschlüsselte Verbindungen
   (App Transport Security, siehe `project.yml`). Vor einer Veröffentlichung auf HTTPS umstellen und die
   Ausnahme entfernen.
