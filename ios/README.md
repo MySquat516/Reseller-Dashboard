@@ -6,8 +6,11 @@ und die Webapp mit denselben Daten; unterwegs wie bei der Webapp zuerst das VPN 
 
 **Stand:** Artikelliste mit Suche, Filter, Anlegen, Bearbeiten, Löschen und Fotos, in beiden Speicherorten.
 Fotos kommen über Apples Foto-Auswahl (höchstens 60 pro Artikel) und werden vor dem Speichern auf 1800 px
-verkleinert und als JPEG gespeichert. Umzug zwischen Gerät und Server, Dashboard, Versandvorlagen und CSV folgen in
-den nächsten Phasen (siehe [Konzept](../docs/superpowers/specs/2026-11-05-lokaler-modus-design.md)).
+verkleinert und als JPEG gespeichert. Das **Dashboard** zeigt den laufenden Monat, Kennzahlen, Diagramme,
+Monatsübersicht und Ladenhüter, berechnet wie in der Webapp (siehe
+[Konzept](../docs/superpowers/specs/2026-12-03-ios-dashboard-design.md)). Umzug zwischen Gerät und Server,
+Versandvorlagen und CSV folgen in den nächsten Phasen (siehe
+[Konzept](../docs/superpowers/specs/2026-11-05-lokaler-modus-design.md)).
 
 ## Voraussetzungen
 
@@ -94,5 +97,5 @@ ios/
 │   ├── Support/             Zahlen-, Währungs- und Datumshilfen, Bildaufbereitung
 │   ├── Views/               Oberfläche
 │   └── Assets.xcassets/     App-Icon, Akzentfarbe
-└── ResellerAppTests/        Unit-Tests (Modelle, API-Client mit Stub, Speicher-Varianten, Fotos)
+└── ResellerAppTests/        Unit-Tests (Modelle, API-Client mit Stub, Speicher-Varianten, Fotos, Dashboard)
 ```

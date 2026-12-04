@@ -1,6 +1,6 @@
 # Dashboard in der iOS-App (Teil 4, erster Abschnitt)
 
-Stand: 03.12.2026 · Status: freigegeben am 03.12.2026, Umsetzung läuft (PR 1: Berechnung und Einstellungen)
+Stand: 03.12.2026 · Status: freigegeben am 03.12.2026, umgesetzt am 04.12.2026 (PR #34 und #35)
 Grundlage: [Lokaler Modus und Fotos](2026-11-05-lokaler-modus-design.md), dort Teil 4 („Dashboard, Verkäufe, CSV und
 Versandvorlagen in beiden Modi“).
 

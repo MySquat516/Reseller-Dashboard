@@ -357,3 +357,24 @@ final class DashboardSettingsTests: XCTestCase {
         XCTAssertNil(store.settingsNotice)
     }
 }
+
+/// Texte im Dashboard wie in der Webapp.
+final class DashboardFormattingTests: XCTestCase {
+    func testMonthTexts() {
+        XCTAssertEqual(MonthText.long("2026-12"), "Dezember 2026")
+        XCTAssertEqual(MonthText.name("2026-03"), "März")
+        XCTAssertEqual(MonthText.short("2026-03"), "Mär 26")
+        XCTAssertEqual(MonthText.short("2026-12"), "Dez 26")
+        XCTAssertEqual(MonthText.long("kaputt"), "kaputt")
+    }
+
+    func testAmountsAndCounts() {
+        // Vor „€“ steht ein geschütztes Leerzeichen (U+00A0), damit der Betrag nicht umbricht.
+        XCTAssertEqual(42.0.eurSigned, "+42,00\u{A0}€")
+        XCTAssertEqual((-5.0).eurSigned, "−5,00\u{A0}€", "echtes Minuszeichen")
+        XCTAssertEqual(0.0.eurSigned, "0,00\u{A0}€")
+        XCTAssertEqual(1234.6.eurRounded, "1.235\u{A0}€")
+        XCTAssertEqual(salesText(1), "1 Verkauf")
+        XCTAssertEqual(salesText(3), "3 Verkäufe")
+    }
+}
