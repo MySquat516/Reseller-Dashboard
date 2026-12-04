@@ -168,3 +168,103 @@ final class SalesStatsTests: XCTestCase {
         XCTAssertEqual(stats(items: rows).platforms, ["Ärmel", "Bluse", "Vinted"], "eindeutig, ohne leere, deutsch sortiert")
     }
 }
+
+/// Suche, Plattform-Filter, Sortierung und Summe wie die Tabelle in `public/sales.js`.
+final class SalesQueryTests: XCTestCase {
+    /// Reihenfolge: B, I, A, J, C, H
+    private let sales = SalesFixture.stats().sales
+
+    private func titles(_ query: SalesQuery, _ sales: [SalesStats.Sale]? = nil) -> [String] {
+        query.apply(sales ?? self.sales).map(\.title)
+    }
+
+    func testSearchInTitleBrandCategoryPlatform() {
+        var query = SalesQuery()
+        query.search = "levis"
+        XCTAssertEqual(titles(query), ["A"], "Marke")
+        query.search = "hosen"
+        XCTAssertEqual(titles(query), ["A"], "Kategorie")
+        query.search = "  VINTED "
+        XCTAssertEqual(titles(query), ["A", "C", "H"], "Plattform, Groß/Klein und Leerzeichen egal")
+        query.search = "j"
+        XCTAssertEqual(titles(query), ["J"], "Titel")
+        query.search = ""
+        XCTAssertEqual(titles(query).count, 6)
+    }
+
+    func testPlatformFilterIsExact() {
+        let rows = SalesFixture.stats(items: [
+            SalesFixture.item("eins", sell: 1, sold: "2026-03-10", platform: "Vinted"),
+            SalesFixture.item("zwei", sell: 1, sold: "2026-03-09", platform: "Vinted Pro"),
+        ]).sales
+        var query = SalesQuery()
+        query.platform = "Vinted"
+        XCTAssertEqual(titles(query, rows), ["eins"])
+        query.platform = nil
+        XCTAssertEqual(titles(query, rows), ["eins", "zwei"])
+    }
+
+    func testSortDirectionRules() {
+        var query = SalesQuery()
+        XCTAssertEqual(query.sortKey, .soldDate)
+        XCTAssertFalse(query.ascending, "neueste zuerst")
+        query.sort(by: .profit)
+        XCTAssertEqual(query.sortKey, .profit)
+        XCTAssertFalse(query.ascending, "Zahlen: groß zuerst")
+        query.sort(by: .profit)
+        XCTAssertTrue(query.ascending, "gleiche Spalte dreht um")
+        query.sort(by: .title)
+        XCTAssertTrue(query.ascending, "Text: A → Z")
+        query.sort(by: .platform)
+        XCTAssertTrue(query.ascending)
+        query.sort(by: .soldDate)
+        XCTAssertFalse(query.ascending)
+    }
+
+    func testSortValuesLikeTheWebapp() {
+        var query = SalesQuery()
+        query.sortKey = .margin
+        XCTAssertEqual(titles(query), ["H", "A", "J", "C", "B", "I"], "ohne Marge hinten, Gleichstand A/J in Listenreihenfolge")
+        query.ascending = true
+        XCTAssertEqual(titles(query), ["I", "B", "C", "A", "J", "H"], "Gleichstand bleibt auch aufsteigend in Listenreihenfolge")
+
+        query = SalesQuery()
+        query.sortKey = .standtime
+        XCTAssertEqual(titles(query), ["A", "B", "I", "J", "C", "H"], "ohne Standzeit zählt wie −1")
+
+        query = SalesQuery()
+        query.sort(by: .title)
+        let rows = ["b", "A", "c"].map { SalesFixture.item($0, sell: 1, sold: "2026-03-10") }
+        XCTAssertEqual(titles(query, SalesFixture.stats(items: rows).sales), ["A", "b", "c"], "ohne Groß/Klein")
+
+        query = SalesQuery()
+        query.sortKey = .costs
+        XCTAssertEqual(titles(query).first, "A")
+    }
+
+    func testDropUnknownPlatform() {
+        var query = SalesQuery()
+        query.platform = "eBay"
+        query.dropUnknownPlatform(["Vinted"])
+        XCTAssertNil(query.platform, "im neuen Zeitraum nicht mehr vorhanden")
+        query.platform = "Vinted"
+        query.dropUnknownPlatform(["Vinted"])
+        XCTAssertEqual(query.platform, "Vinted")
+    }
+
+    func testSummary() {
+        let sum = SalesSummary(sales)
+        XCTAssertEqual(sum.count, 6)
+        XCTAssertEqual(sum.purchase, 88)
+        XCTAssertEqual(sum.revenue, 170)
+        XCTAssertEqual(sum.costs, 5)
+        XCTAssertEqual(sum.profit, 77)
+        XCTAssertEqual(sum.margin!, 77.0 / 170, accuracy: 1e-9)
+        XCTAssertEqual(sum.avgStandtime, 5, "nur A (10) und B (0) haben eine Standzeit")
+
+        let onlyZero = SalesSummary(sales.filter { $0.title == "I" })
+        XCTAssertNil(onlyZero.margin, "Umsatz 0")
+        XCTAssertNil(onlyZero.avgStandtime)
+        XCTAssertEqual(SalesSummary([]).count, 0)
+    }
+}
