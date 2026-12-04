@@ -268,3 +268,24 @@ final class SalesQueryTests: XCTestCase {
         XCTAssertEqual(SalesSummary([]).count, 0)
     }
 }
+
+/// Dashboard und Verkäufe teilen den Zeitraum, wie in der Webapp.
+final class SharedPeriodTests: XCTestCase {
+    @MainActor
+    func testPeriodFollowsSettingsUntilChosenAndResetsOnConfigure() async {
+        let repository = FakeRepository()
+        repository.storedSettings = DashboardSettings(defaultPeriod: .year)
+        let store = ItemStore(repository: repository)
+        XCTAssertEqual(store.activePeriod, .all, "vor dem Laden der Standard")
+        await store.loadSettings()
+        XCTAssertNil(store.periodChoice)
+        XCTAssertEqual(store.activePeriod, .year, "Standard aus den Einstellungen")
+
+        store.periodChoice = .month
+        XCTAssertEqual(store.activePeriod, .month, "gewählt geht vor")
+
+        store.configure(mode: .server, serverURL: "http://localhost:3000")
+        XCTAssertNil(store.periodChoice, "anderer Speicherort: wieder der Standard")
+        XCTAssertEqual(store.activePeriod, .all)
+    }
+}

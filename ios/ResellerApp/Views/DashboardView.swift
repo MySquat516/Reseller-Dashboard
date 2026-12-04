@@ -8,8 +8,8 @@ struct DashboardView: View {
     /// Wechselt zur Artikelliste (Knopf bei leerem Bestand).
     var onShowItems: () -> Void = {}
 
-    /// Zeitraum und Ladenhüter-Grenze gelten wie in der Webapp nur bis zum nächsten Start; `nil` = Einstellung.
-    @State private var period: StatsPeriod?
+    /// Ladenhüter-Grenze gilt wie in der Webapp nur bis zum nächsten Start; `nil` = Einstellung.
+    /// Der Zeitraum liegt im Store, weil die Verkäufe ihn mitbenutzen.
     @State private var deadDays: Int?
     @State private var path = NavigationPath()
     @AppStorage("dashboard.moreFigures") private var showMore = false
@@ -18,7 +18,7 @@ struct DashboardView: View {
         case months
     }
 
-    private var activePeriod: StatsPeriod { period ?? store.settings.defaultPeriod }
+    private var activePeriod: StatsPeriod { store.activePeriod }
     private var activeDeadDays: Int { deadDays ?? store.settings.deadDays }
 
     private var stats: DashboardStats {
@@ -47,8 +47,7 @@ struct DashboardView: View {
             }
         }
         .task(id: store.configurationID) {
-            // Anderer Speicherort: Zeitraum und Grenze wieder aus dessen Einstellungen.
-            period = nil
+            // Anderer Speicherort: Grenze wieder aus dessen Einstellungen (den Zeitraum setzt der Store zurück).
             deadDays = nil
             if store.items.isEmpty && !store.isLoading { await store.load() }
         }
@@ -111,7 +110,7 @@ struct DashboardView: View {
 
     private func periodPicker(_ stats: DashboardStats) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("Zeitraum", selection: Binding(get: { activePeriod }, set: { period = $0 })) {
+            Picker("Zeitraum", selection: Binding(get: { store.activePeriod }, set: { store.periodChoice = $0 })) {
                 ForEach(StatsPeriod.allCases) { Text($0.shortLabel).tag($0) }
             }
             .pickerStyle(.segmented)
