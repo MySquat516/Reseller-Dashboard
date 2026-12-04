@@ -35,7 +35,7 @@ struct ItemsView: View {
                 Task { await delete(item) }
             }
         } message: { _ in
-            Text("Der Artikel und seine Bilder werden auf dem Server gelöscht.")
+            Text("Der Artikel und seine Fotos werden \(store.mode == .local ? "auf diesem Gerät" : "auf dem Server") gelöscht.")
         }
     }
 
@@ -101,21 +101,9 @@ struct ItemsView: View {
 
     @ViewBuilder private var errorBanner: some View {
         if let message = store.errorMessage {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                Text(message).font(.footnote)
-                Spacer(minLength: 0)
-                Button("Erneut") { Task { await store.load() } }
-                    .font(.footnote.bold())
-                    .buttonStyle(.plain)
-                    .underline()
-            }
-            .padding(10)
-            .foregroundStyle(.white)
-            .background(Color.red.opacity(0.9))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal)
-            .padding(.top, 4)
+            ErrorBanner(message: message) { Task { await store.load() } }
+                .padding(.horizontal)
+                .padding(.top, 4)
         }
     }
 

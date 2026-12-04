@@ -18,6 +18,49 @@ extension Optional where Wrapped == Double {
     var eurOrDash: String { self?.eur ?? "–" }
 }
 
+extension Double {
+    /// „1.235 €“ (ohne Cent, für Achsen)
+    var eurRounded: String {
+        formatted(.currency(code: "EUR").precision(.fractionLength(0)).locale(germanLocale))
+    }
+
+    /// „+42,00 €“ bzw. „−5,00 €“ (echtes Minuszeichen wie in der Webapp)
+    var eurSigned: String {
+        (self > 0 ? "+" : self < 0 ? "−" : "") + Swift.abs(self).eur
+    }
+}
+
+/// „1 Verkauf“, „3 Verkäufe“
+func salesText(_ count: Int) -> String {
+    count == 1 ? "1 Verkauf" : "\(count) Verkäufe"
+}
+
+/// Monate als Text, aus „JJJJ-MM“.
+enum MonthText {
+    private static func formatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = germanLocale
+        f.dateFormat = format
+        return f
+    }
+
+    private static let longFormatter = formatter("LLLL yyyy")
+    private static let shortFormatter = formatter("LLL yy")
+    private static let nameFormatter = formatter("LLLL")
+
+    private static func date(_ key: String) -> Date? {
+        guard let year = Int(key.prefix(4)), let month = Int(key.dropFirst(5).prefix(2)) else { return nil }
+        return Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: 15))
+    }
+
+    /// „Dezember 2026“
+    static func long(_ key: String) -> String { date(key).map(longFormatter.string(from:)) ?? key }
+    /// „Dez. 26“
+    static func short(_ key: String) -> String { date(key).map(shortFormatter.string(from:)) ?? key }
+    /// „Dezember“
+    static func name(_ key: String) -> String { date(key).map(nameFormatter.string(from:)) ?? key }
+}
+
 /// Zahlen aus Textfeldern. Akzeptiert „12,50“, „12.50“ und „1.234,56“.
 enum NumberParsing {
     static func parse(_ text: String) -> Double? {

@@ -16,16 +16,9 @@ struct RootView: View {
                 .tabItem { Label("Artikel", systemImage: "shippingbox") }
                 .tag(Tab.items)
 
-            NavigationStack {
-                ContentUnavailableView(
-                    "Dashboard folgt",
-                    systemImage: "chart.bar",
-                    description: Text("Kommt in der nächsten Phase.")
-                )
-                .navigationTitle("Dashboard")
-            }
-            .tabItem { Label("Dashboard", systemImage: "chart.bar") }
-            .tag(Tab.dashboard)
+            DashboardView { tab = .items }
+                .tabItem { Label("Dashboard", systemImage: "chart.bar") }
+                .tag(Tab.dashboard)
 
             SettingsView()
                 .tabItem { Label("Einstellungen", systemImage: "gearshape") }
