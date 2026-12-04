@@ -48,11 +48,14 @@ struct SettingsView: View {
                     }
                 }
 
+                DashboardSettingsSection()
+
                 Section("Info") {
                     LabeledContent("Version", value: versionText)
                 }
             }
             .navigationTitle("Einstellungen")
+            .scrollDismissesKeyboard(.interactively)
             .onChange(of: choice) { _, newChoice in
                 state = .idle
                 // Zurück aufs Gerät geht sofort, auf den Server erst nach dem Test.

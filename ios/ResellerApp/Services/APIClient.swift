@@ -126,6 +126,27 @@ struct APIClient {
         _ = try await send("PUT", "/api/items/\(itemID)/images/order", body: body)
     }
 
+    // MARK: Einstellungen
+
+    /// Einstellungen fürs Dashboard (`GET /api/settings`), dieselben wie in der Webapp.
+    func fetchSettings() async throws -> DashboardSettings {
+        try decodeSettings(try await send("GET", "/api/settings"))
+    }
+
+    /// Speichert alle Werte (`PUT /api/settings`); der Server antwortet mit dem gespeicherten Stand.
+    func saveSettings(_ settings: DashboardSettings) async throws -> DashboardSettings {
+        try decodeSettings(try await send("PUT", "/api/settings", body: try JSONEncoder().encode(settings)))
+    }
+
+    /// Ohne `.convertFromSnakeCase`: `DashboardSettings` nennt die Schlüssel des Servers selbst.
+    private func decodeSettings(_ data: Data) throws -> DashboardSettings {
+        do {
+            return try JSONDecoder().decode(DashboardSettings.self, from: data)
+        } catch {
+            throw APIError.decoding
+        }
+    }
+
     // MARK: Intern
 
     private func encode(_ input: ItemInput) throws -> Data {

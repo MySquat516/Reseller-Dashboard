@@ -88,7 +88,7 @@ ios/
 ├── Config/                  Signing.xcconfig (Platzhalter), Local.xcconfig (eigene Werte, nicht im Repo)
 ├── ResellerApp/
 │   ├── ResellerApp.swift    App-Einstieg (ResellerAppMain)
-│   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift)
+│   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift), DashboardStats, DashboardSettings
 │   ├── Services/            APIClient (REST), ItemRepository (Speicher-Schicht), ItemStore (Zustand),
 │   │                        LocalRepository (Gerät), PhotoEditor (Fotos im Formular)
 │   ├── Support/             Zahlen-, Währungs- und Datumshilfen, Bildaufbereitung

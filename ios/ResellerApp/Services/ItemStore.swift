@@ -10,6 +10,10 @@ final class ItemStore {
     var errorMessage: String?
     /// Ändert sich, wenn Modus oder Serveradresse wechseln (Auslöser zum Neuladen).
     private(set) var configurationID = 0
+    /// Einstellungen fürs Dashboard (mit Server dieselben wie in der Webapp).
+    private(set) var settings = DashboardSettings()
+    /// Hinweis, wenn die Einstellungen nicht geladen werden konnten; dann gelten die Standardwerte.
+    private(set) var settingsNotice: String?
 
     private(set) var mode: StorageMode?
     private(set) var repository: (any ItemRepository)?
@@ -50,6 +54,8 @@ final class ItemStore {
         }
         items = []
         errorMessage = nil
+        settings = DashboardSettings()
+        settingsNotice = nil
         configurationID += 1
     }
 
@@ -102,6 +108,25 @@ final class ItemStore {
         let repository = try requireRepository()
         try await repository.deleteItem(item)
         items.removeAll { $0.id == item.id }
+    }
+
+    func loadSettings() async {
+        guard let repository else { return }
+        do {
+            settings = try await repository.loadSettings()
+            settingsNotice = nil
+        } catch APIError.cancelled {
+            // Abgebrochen, der bisherige Stand bleibt.
+        } catch {
+            settingsNotice = "Einstellungen nicht geladen, es gelten die Standardwerte. \(error.localizedDescription)"
+        }
+    }
+
+    /// Prüft wie der Server und speichert. Bei einem Fehler bleibt der bisherige Stand.
+    func saveSettings(_ new: DashboardSettings) async throws {
+        let repository = try requireRepository()
+        settings = try await repository.saveSettings(try new.validated())
+        settingsNotice = nil
     }
 
     func imageURL(for image: ItemImage?) -> URL? {
