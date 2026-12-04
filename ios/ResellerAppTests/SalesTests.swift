@@ -289,3 +289,21 @@ final class SharedPeriodTests: XCTestCase {
         XCTAssertEqual(store.activePeriod, .all)
     }
 }
+
+/// Achsen-Obergrenze des Punktdiagramms wie `niceCeil` in `public/analysis.js`.
+final class SalesChartScaleTests: XCTestCase {
+    func testNiceCeil() {
+        XCTAssertEqual(SalesChartScale.niceCeil(1), 1)
+        XCTAssertEqual(SalesChartScale.niceCeil(1.02), 1.2)
+        XCTAssertEqual(SalesChartScale.niceCeil(81.6), 100)
+        XCTAssertEqual(SalesChartScale.niceCeil(102), 120)
+        XCTAssertEqual(SalesChartScale.niceCeil(250), 250)
+        XCTAssertEqual(SalesChartScale.niceCeil(612), 800)
+    }
+
+    func testTopUsesTheLargerPriceAndTwoPercentHeadroom() {
+        let sales = SalesFixture.stats().sales
+        XCTAssertEqual(SalesChartScale.top(sales), 120, "größter Wert 100 (H) × 1,02")
+        XCTAssertEqual(SalesChartScale.top([]), 1.2, "mindestens 1 × 1,02")
+    }
+}

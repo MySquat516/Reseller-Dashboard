@@ -209,3 +209,57 @@ struct ErrorBanner: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
+
+/// Zeitraum-Wahl für Dashboard und Verkäufe. Beide teilen den Zeitraum im Store, wie in der Webapp.
+struct PeriodPicker: View {
+    @Environment(ItemStore.self) private var store
+    /// Erster Tag des Zeitraums, `nil` bei „Alles“.
+    let from: String?
+    /// Zusatz hinter dem Zeitraum-Hinweis.
+    var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Zeitraum", selection: Binding(get: { store.activePeriod }, set: { store.periodChoice = $0 })) {
+                ForEach(StatsPeriod.allCases) { Text($0.shortLabel).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text([from.flatMap { DateCoding.displayText($0) }.map { "Zeitraum: seit \($0)." } ?? "Zeitraum: alle Verkäufe.",
+                  note].compactMap { $0 }.joined(separator: " "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Leerer Zustand von Dashboard und Verkäufe: lädt, Fehler, oder noch keine Artikel.
+struct StatsEmptyState: View {
+    @Environment(ItemStore.self) private var store
+    let systemImage: String
+    let description: String
+    var reload: () async -> Void
+    /// Wechselt zur Artikelliste.
+    var onShowItems: () -> Void
+
+    var body: some View {
+        if store.isLoading {
+            ProgressView("Lade …")
+        } else if let message = store.errorMessage {
+            ContentUnavailableView {
+                Label("Keine Daten", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Erneut") { Task { await reload() } }
+            }
+        } else {
+            ContentUnavailableView {
+                Label("Noch keine Artikel", systemImage: systemImage)
+            } description: {
+                Text(description)
+            } actions: {
+                Button("Zur Artikelliste", action: onShowItems)
+            }
+        }
+    }
+}

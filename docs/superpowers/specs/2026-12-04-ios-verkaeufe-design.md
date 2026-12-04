@@ -1,6 +1,6 @@
 # iOS: Verkäufe
 
-Stand: 04.12.2026 · Status: freigegeben am 04.12.2026
+Stand: 04.12.2026 · Status: freigegeben und umgesetzt am 04.12.2026 (PR #36)
 
 Grundlage: [Lokaler Modus und Fotos](2026-11-05-lokaler-modus-design.md), Teil 4 („Dashboard, Verkäufe, CSV und
 Versandvorlagen in beiden Modi“), und [Dashboard](2026-12-03-ios-dashboard-design.md). CSV und Versandvorlagen folgen

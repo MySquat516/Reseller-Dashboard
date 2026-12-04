@@ -29,7 +29,9 @@ struct DashboardView: View {
         NavigationStack(path: $path) {
             Group {
                 if store.items.isEmpty {
-                    emptyState
+                    StatsEmptyState(systemImage: "chart.bar",
+                                    description: "Sobald du Artikel anlegst, stehen hier Umsatz, Gewinn und Bestand.",
+                                    reload: reload, onShowItems: onShowItems)
                 } else {
                     content(stats)
                 }
@@ -53,29 +55,7 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: Leer, Laden, Fehler
-
-    @ViewBuilder private var emptyState: some View {
-        if store.isLoading {
-            ProgressView("Lade …")
-        } else if let message = store.errorMessage {
-            ContentUnavailableView {
-                Label("Keine Daten", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Erneut") { Task { await reload() } }
-            }
-        } else {
-            ContentUnavailableView {
-                Label("Noch keine Artikel", systemImage: "chart.bar")
-            } description: {
-                Text("Sobald du Artikel anlegst, stehen hier Umsatz, Gewinn und Bestand.")
-            } actions: {
-                Button("Zur Artikelliste", action: onShowItems)
-            }
-        }
-    }
+    // MARK: Laden
 
     private func reload() async {
         await store.load()
@@ -91,7 +71,8 @@ struct DashboardView: View {
                     ErrorBanner(message: message) { Task { await reload() } }
                 }
                 MonthCard(month: stats.thisMonth, goal: store.settings.monthlyGoal)
-                periodPicker(stats)
+                PeriodPicker(from: stats.from,
+                             note: "Lagerwert, Bestand und Ladenhüter zeigen immer den aktuellen Stand.")
                 keyFigures(stats.totals)
                 if stats.totals.openPayments > 0 {
                     openPaymentsNote(stats.totals.openPayments)
@@ -106,19 +87,6 @@ struct DashboardView: View {
         }
         .background(Color(.systemGroupedBackground))
         .refreshable { await reload() }
-    }
-
-    private func periodPicker(_ stats: DashboardStats) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker("Zeitraum", selection: Binding(get: { store.activePeriod }, set: { store.periodChoice = $0 })) {
-                ForEach(StatsPeriod.allCases) { Text($0.shortLabel).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Text((stats.from.flatMap { DateCoding.displayText($0) }.map { "Zeitraum: seit \($0). " } ?? "Zeitraum: alle Verkäufe. ")
-                 + "Lagerwert, Bestand und Ladenhüter zeigen immer den aktuellen Stand.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private func keyFigures(_ t: DashboardStats.Totals) -> some View {
