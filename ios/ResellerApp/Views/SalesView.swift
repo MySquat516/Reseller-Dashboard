@@ -38,8 +38,9 @@ struct SalesView: View {
         .onChange(of: stats.platforms) { _, platforms in
             query.dropUnknownPlatform(platforms)
         }
+        // Suche und Sortierung bleiben beim Tabwechsel erhalten (`.task` läuft bei jedem Erscheinen); eine Plattform,
+        // die es im Zeitraum oder Speicherort nicht mehr gibt, fällt über `dropUnknownPlatform` weg.
         .task(id: store.configurationID) {
-            query = SalesQuery()
             if store.items.isEmpty && !store.isLoading { await store.load() }
         }
     }

@@ -8,9 +8,6 @@ struct DashboardView: View {
     /// Wechselt zur Artikelliste (Knopf bei leerem Bestand).
     var onShowItems: () -> Void = {}
 
-    /// Ladenhüter-Grenze gilt wie in der Webapp nur bis zum nächsten Start; `nil` = Einstellung.
-    /// Der Zeitraum liegt im Store, weil die Verkäufe ihn mitbenutzen.
-    @State private var deadDays: Int?
     @State private var path = NavigationPath()
     @AppStorage("dashboard.moreFigures") private var showMore = false
 
@@ -19,7 +16,9 @@ struct DashboardView: View {
     }
 
     private var activePeriod: StatsPeriod { store.activePeriod }
-    private var activeDeadDays: Int { deadDays ?? store.settings.deadDays }
+    /// Zeitraum und Ladenhüter-Grenze liegen im Store: Sie gelten bis zum nächsten Start oder Wechsel des
+    /// Speicherorts, nicht nur bis zum nächsten Tabwechsel (`.task` läuft bei jedem Erscheinen).
+    private var activeDeadDays: Int { store.activeDeadDays }
 
     private var stats: DashboardStats {
         DashboardStats(items: store.items, period: activePeriod, deadDays: activeDeadDays)
@@ -49,8 +48,6 @@ struct DashboardView: View {
             }
         }
         .task(id: store.configurationID) {
-            // Anderer Speicherort: Grenze wieder aus dessen Einstellungen (den Zeitraum setzt der Store zurück).
-            deadDays = nil
             if store.items.isEmpty && !store.isLoading { await store.load() }
         }
     }
@@ -240,7 +237,7 @@ struct DashboardView: View {
             HStack {
                 Text("Ladenhüter").font(.headline)
                 Spacer()
-                Picker("Ladenhüter ab", selection: Binding(get: { activeDeadDays }, set: { deadDays = $0 })) {
+                Picker("Ladenhüter ab", selection: Binding(get: { store.activeDeadDays }, set: { store.deadDaysChoice = $0 })) {
                     ForEach(deadDayOptions, id: \.self) { Text("ab \($0) Tagen").tag($0) }
                 }
                 .pickerStyle(.menu)

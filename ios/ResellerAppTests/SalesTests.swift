@@ -288,6 +288,24 @@ final class SharedPeriodTests: XCTestCase {
         XCTAssertNil(store.periodChoice, "anderer Speicherort: wieder der Standard")
         XCTAssertEqual(store.activePeriod, .all)
     }
+
+    /// Die Ladenhüter-Wahl bleibt beim Tabwechsel erhalten und fällt erst bei einem anderen Speicherort zurück.
+    @MainActor
+    func testDeadDaysChoiceFollowsSettingsUntilChosenAndResetsOnConfigure() async {
+        let repository = FakeRepository()
+        repository.storedSettings = DashboardSettings(deadDays: 45)
+        let store = ItemStore(repository: repository)
+        await store.loadSettings()
+        XCTAssertNil(store.deadDaysChoice)
+        XCTAssertEqual(store.activeDeadDays, 45, "Standard aus den Einstellungen")
+
+        store.deadDaysChoice = 90
+        XCTAssertEqual(store.activeDeadDays, 90)
+
+        store.configure(mode: .server, serverURL: "http://localhost:3000")
+        XCTAssertNil(store.deadDaysChoice)
+        XCTAssertEqual(store.activeDeadDays, 60)
+    }
 }
 
 /// Achsen-Obergrenze des Punktdiagramms wie `niceCeil` in `public/analysis.js`.

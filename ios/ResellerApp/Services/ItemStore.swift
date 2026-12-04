@@ -18,6 +18,9 @@ final class ItemStore {
     /// Gilt wie in der Webapp nur bis zum nächsten Start oder Wechsel des Speicherorts.
     var periodChoice: StatsPeriod?
     var activePeriod: StatsPeriod { periodChoice ?? settings.defaultPeriod }
+    /// Ladenhüter-Grenze im Dashboard, gilt genauso lange; `nil` = Einstellung.
+    var deadDaysChoice: Int?
+    var activeDeadDays: Int { deadDaysChoice ?? settings.deadDays }
 
     private(set) var mode: StorageMode?
     private(set) var repository: (any ItemRepository)?
@@ -61,6 +64,7 @@ final class ItemStore {
         settings = DashboardSettings()
         settingsNotice = nil
         periodChoice = nil
+        deadDaysChoice = nil
         configurationID += 1
     }
 
