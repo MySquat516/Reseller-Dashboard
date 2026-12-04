@@ -1,0 +1,170 @@
+import XCTest
+@testable import ResellerApp
+
+/// Testdaten für die Verkäufe. „Jetzt“ ist der 31.03.2026, Zeitzone Berlin.
+enum SalesFixture {
+    static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        return calendar
+    }()
+
+    static let now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 12))!
+
+    static func item(
+        _ title: String, _ status: ItemStatus = .verkauft, buy: Double? = nil, sell: Double? = nil,
+        fees: Double? = nil, ship: Double? = nil, listed: String? = nil, sold: String? = nil,
+        platform: String? = nil, category: String? = nil, brand: String? = nil,
+        created: String = "2026-01-01 10:00:00"
+    ) -> Item {
+        Item(id: UUID(), title: title, category: category, brand: brand, status: status, purchasePrice: buy,
+             purchaseDate: nil, listingPrice: nil, listedDate: listed, soldPrice: sell, soldDate: sold,
+             platform: platform, paymentMethod: nil, paymentStatus: "bezahlt", fees: fees,
+             shippingCost: ship, createdAt: created, images: [])
+    }
+
+    static let items: [Item] = [
+        item("A", buy: 10, sell: 30, fees: 2, ship: 3, listed: "2026-03-01", sold: "2026-03-11",
+             platform: "Vinted", category: "Hosen", brand: "Levis"),
+        item("B", .versendet, buy: 20, sell: 15, listed: "2026-03-20", sold: "2026-03-20", platform: "eBay"),
+        item("C", .zuVersenden, buy: 5, sell: 5, sold: "2026-02-27", platform: "Vinted"),
+        item("D ohne Verkaufspreis", .verkauft, buy: 7),
+        item("E", .lager, buy: 8),
+        item("H", buy: 40, sell: 100, sold: "2025-12-24", platform: "Vinted"),
+        item("I", buy: 3, sell: 0, created: "2026-03-15 09:00:00"),
+        item("J", buy: 10, sell: 20, listed: "2026-03-10", sold: "2026-03-05"),
+    ]
+
+    static func stats(_ period: StatsPeriod = .all, items: [Item] = items) -> SalesStats {
+        SalesStats(items: items, period: period, now: now, calendar: calendar)
+    }
+}
+
+/// `SalesStats` mit festen Artikeln. Die erwarteten Werte folgen `/api/sales` und `public/analysis.js`.
+final class SalesStatsTests: XCTestCase {
+    private func stats(_ period: StatsPeriod = .all, items: [Item] = SalesFixture.items) -> SalesStats {
+        SalesFixture.stats(period, items: items)
+    }
+
+    private func item(_ title: String, sell: Double, sold: String, buy: Double = 0, platform: String? = nil,
+                      created: String = "2026-01-01 10:00:00") -> Item {
+        SalesFixture.item(title, buy: buy, sell: sell, sold: sold, platform: platform, created: created)
+    }
+
+    func testSalesAndTotalsLikeTheServer() {
+        let s = stats()
+        XCTAssertEqual(Set(s.sales.map(\.title)), ["A", "B", "C", "H", "I", "J"], "ohne Verkaufspreis und unverkauft zählen nicht")
+        XCTAssertEqual(s.totals.count, 6)
+        XCTAssertEqual(s.totals.revenue, 170)
+        XCTAssertEqual(s.totals.cost, 88)
+        XCTAssertEqual(s.totals.fees, 5)
+        XCTAssertEqual(s.totals.profit, 77)
+    }
+
+    func testSaleRow() throws {
+        let sales = stats().sales
+        let a = try XCTUnwrap(sales.first { $0.title == "A" })
+        XCTAssertEqual(a.costs, 5)
+        XCTAssertEqual(a.profit, 15, "30 − 10 − 2 − 3")
+        XCTAssertEqual(a.margin!, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(a.standtime, 10)
+        XCTAssertEqual(a.soldDate, "2026-03-11")
+        XCTAssertEqual(a.platform, "Vinted")
+        XCTAssertEqual(a.brand, "Levis")
+        XCTAssertEqual(a.category, "Hosen")
+
+        let i = try XCTUnwrap(sales.first { $0.title == "I" })
+        XCTAssertNil(i.margin, "Verkaufspreis 0: keine Marge")
+        XCTAssertEqual(i.soldDate, "2026-03-15", "ohne Verkaufsdatum zählt der Anlegetag")
+        XCTAssertEqual(i.platform, "")
+        XCTAssertNil(i.standtime)
+
+        XCTAssertNil(sales.first { $0.title == "J" }?.standtime, "negative Standzeit fällt weg")
+        XCTAssertEqual(sales.first { $0.title == "B" }?.standtime, 0)
+    }
+
+    func testOrderNewestFirstWithTieBreak() {
+        XCTAssertEqual(stats().sales.map(\.title), ["B", "I", "A", "J", "C", "H"])
+
+        let sameDay = [
+            item("alt", sell: 1, sold: "2026-03-10", created: "2026-03-01 10:00:00"),
+            item("neu b", sell: 1, sold: "2026-03-10", created: "2026-03-02 10:00:00"),
+            item("neu a", sell: 1, sold: "2026-03-10", created: "2026-03-02 10:00:00"),
+        ]
+        XCTAssertEqual(stats(items: sameDay).sales.map(\.title), ["neu a", "neu b", "alt"])
+    }
+
+    func testPeriodFiltersBySoldDay() {
+        let month = stats(.month)
+        XCTAssertEqual(Set(month.sales.map(\.title)), ["A", "B", "I", "J"])
+        XCTAssertEqual(month.from, "2026-03-01")
+        XCTAssertEqual(month.cumulative.map(\.day), ["2026-03-05", "2026-03-11", "2026-03-15", "2026-03-20"],
+                       "I erscheint über den Anlegetag")
+
+        let year = stats(.year)
+        XCTAssertFalse(year.sales.contains { $0.title == "H" })
+        XCTAssertEqual(year.sales.count, 5)
+        XCTAssertEqual(year.from, "2026-01-01")
+
+        XCTAssertNil(stats(.all).from)
+    }
+
+    func testCumulative() {
+        let rows = [
+            item("später", sell: 0, sold: "2026-03-05", buy: 1),
+            item("eins", sell: 0.1, sold: "2026-03-02"),
+            item("zwei", sell: 0.2, sold: "2026-03-02"),
+        ]
+        let days = stats(items: rows).cumulative
+        XCTAssertEqual(days.map(\.day), ["2026-03-02", "2026-03-05"])
+        XCTAssertEqual(days.map(\.count), [2, 1])
+        XCTAssertEqual(days.map(\.profit), [0.3, -1], "auf Cent gerundet")
+        XCTAssertEqual(days.map(\.total), [0.3, -0.7])
+    }
+
+    func testBestAndWorstDoNotOverlap() {
+        let s = stats()
+        XCTAssertEqual(s.best.map(\.title), ["H", "A", "J", "C", "I"])
+        XCTAssertEqual(s.worst.map(\.title), ["B"])
+
+        let twelve = (1...12).map { item("S\($0)", sell: Double($0), sold: String(format: "2026-03-%02d", $0)) }
+        let many = stats(items: twelve)
+        XCTAssertEqual(many.best.map(\.title), ["S12", "S11", "S10", "S9", "S8"])
+        XCTAssertEqual(many.worst.map(\.title), ["S1", "S2", "S3", "S4", "S5"])
+        XCTAssertTrue(Set(many.best.map(\.id)).isDisjoint(with: many.worst.map(\.id)))
+
+        let tie = stats(items: [item("T1", sell: 5, sold: "2026-03-10"), item("T2", sell: 5, sold: "2026-03-12")])
+        XCTAssertEqual(tie.best.map(\.title), ["T2", "T1"], "Gleichstand behält die Listenreihenfolge")
+        XCTAssertEqual(tie.worst.map(\.title), [], "keiner steht in beiden Listen")
+    }
+
+    func testGroupsWithOthersAndPlaceholder() {
+        let platforms = stats().groups(by: .platform)
+        XCTAssertEqual(platforms.map(\.name), ["Vinted", "Ohne Angabe", "eBay"])
+        XCTAssertEqual(platforms.map(\.count), [3, 2, 1])
+        XCTAssertEqual(platforms.map(\.profit), [75, 7, -5])
+        XCTAssertEqual(platforms.first?.revenue, 135)
+        XCTAssertEqual(stats().groups(by: .brand).map(\.name), ["Ohne Angabe", "Levis"])
+
+        let nine = (0...8).map { item("P\($0)", sell: Double($0), sold: "2026-03-10", platform: "P\($0)") }
+        let grouped = stats(items: nine).groups(by: .platform)
+        XCTAssertEqual(grouped.map(\.name), ["P8", "P7", "P6", "P5", "P4", "P3", "P2", "Weitere (2)"])
+        XCTAssertEqual(grouped.last?.count, 2)
+        XCTAssertEqual(grouped.last?.revenue, 1)
+        XCTAssertEqual(grouped.last?.profit, 1)
+
+        let eight = stats(items: Array(nine.dropFirst())).groups(by: .platform)
+        XCTAssertEqual(eight.count, 8)
+        XCTAssertFalse(eight.contains { $0.name.hasPrefix("Weitere") })
+
+        let tie = stats(items: [item("x", sell: 1, sold: "2026-03-10", platform: "b"),
+                                item("y", sell: 1, sold: "2026-03-10", platform: "a")])
+        XCTAssertEqual(tie.groups(by: .platform).map(\.name), ["a", "b"], "Gleichstand nach Name")
+    }
+
+    func testPlatforms() {
+        XCTAssertEqual(stats().platforms, ["eBay", "Vinted"])
+        let rows = ["Vinted", "Bluse", "Ärmel", "", "Vinted"].map { item("x", sell: 1, sold: "2026-03-10", platform: $0) }
+        XCTAssertEqual(stats(items: rows).platforms, ["Ärmel", "Bluse", "Vinted"], "eindeutig, ohne leere, deutsch sortiert")
+    }
+}

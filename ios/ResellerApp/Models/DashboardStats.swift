@@ -262,7 +262,7 @@ struct DashboardStats: Equatable {
         values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
     }
 
-    private static func nonEmpty(_ text: String?) -> String? {
+    static func nonEmpty(_ text: String?) -> String? {
         guard let text, !text.isEmpty else { return nil }
         return text
     }
