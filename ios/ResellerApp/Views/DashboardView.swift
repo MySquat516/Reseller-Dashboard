@@ -8,9 +8,6 @@ struct DashboardView: View {
     /// Wechselt zur Artikelliste (Knopf bei leerem Bestand).
     var onShowItems: () -> Void = {}
 
-    /// Zeitraum und Ladenhüter-Grenze gelten wie in der Webapp nur bis zum nächsten Start; `nil` = Einstellung.
-    @State private var period: StatsPeriod?
-    @State private var deadDays: Int?
     @State private var path = NavigationPath()
     @AppStorage("dashboard.moreFigures") private var showMore = false
 
@@ -18,8 +15,10 @@ struct DashboardView: View {
         case months
     }
 
-    private var activePeriod: StatsPeriod { period ?? store.settings.defaultPeriod }
-    private var activeDeadDays: Int { deadDays ?? store.settings.deadDays }
+    private var activePeriod: StatsPeriod { store.activePeriod }
+    /// Zeitraum und Ladenhüter-Grenze liegen im Store: Sie gelten bis zum nächsten Start oder Wechsel des
+    /// Speicherorts, nicht nur bis zum nächsten Tabwechsel (`.task` läuft bei jedem Erscheinen).
+    private var activeDeadDays: Int { store.activeDeadDays }
 
     private var stats: DashboardStats {
         DashboardStats(items: store.items, period: activePeriod, deadDays: activeDeadDays)
@@ -29,7 +28,9 @@ struct DashboardView: View {
         NavigationStack(path: $path) {
             Group {
                 if store.items.isEmpty {
-                    emptyState
+                    StatsEmptyState(systemImage: "chart.bar",
+                                    description: "Sobald du Artikel anlegst, stehen hier Umsatz, Gewinn und Bestand.",
+                                    reload: reload, onShowItems: onShowItems)
                 } else {
                     content(stats)
                 }
@@ -47,36 +48,11 @@ struct DashboardView: View {
             }
         }
         .task(id: store.configurationID) {
-            // Anderer Speicherort: Zeitraum und Grenze wieder aus dessen Einstellungen.
-            period = nil
-            deadDays = nil
             if store.items.isEmpty && !store.isLoading { await store.load() }
         }
     }
 
-    // MARK: Leer, Laden, Fehler
-
-    @ViewBuilder private var emptyState: some View {
-        if store.isLoading {
-            ProgressView("Lade …")
-        } else if let message = store.errorMessage {
-            ContentUnavailableView {
-                Label("Keine Daten", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Erneut") { Task { await reload() } }
-            }
-        } else {
-            ContentUnavailableView {
-                Label("Noch keine Artikel", systemImage: "chart.bar")
-            } description: {
-                Text("Sobald du Artikel anlegst, stehen hier Umsatz, Gewinn und Bestand.")
-            } actions: {
-                Button("Zur Artikelliste", action: onShowItems)
-            }
-        }
-    }
+    // MARK: Laden
 
     private func reload() async {
         await store.load()
@@ -92,7 +68,8 @@ struct DashboardView: View {
                     ErrorBanner(message: message) { Task { await reload() } }
                 }
                 MonthCard(month: stats.thisMonth, goal: store.settings.monthlyGoal)
-                periodPicker(stats)
+                PeriodPicker(from: stats.from,
+                             note: "Lagerwert, Bestand und Ladenhüter zeigen immer den aktuellen Stand.")
                 keyFigures(stats.totals)
                 if stats.totals.openPayments > 0 {
                     openPaymentsNote(stats.totals.openPayments)
@@ -107,19 +84,6 @@ struct DashboardView: View {
         }
         .background(Color(.systemGroupedBackground))
         .refreshable { await reload() }
-    }
-
-    private func periodPicker(_ stats: DashboardStats) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker("Zeitraum", selection: Binding(get: { activePeriod }, set: { period = $0 })) {
-                ForEach(StatsPeriod.allCases) { Text($0.shortLabel).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Text((stats.from.flatMap { DateCoding.displayText($0) }.map { "Zeitraum: seit \($0). " } ?? "Zeitraum: alle Verkäufe. ")
-                 + "Lagerwert, Bestand und Ladenhüter zeigen immer den aktuellen Stand.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private func keyFigures(_ t: DashboardStats.Totals) -> some View {
@@ -273,7 +237,7 @@ struct DashboardView: View {
             HStack {
                 Text("Ladenhüter").font(.headline)
                 Spacer()
-                Picker("Ladenhüter ab", selection: Binding(get: { activeDeadDays }, set: { deadDays = $0 })) {
+                Picker("Ladenhüter ab", selection: Binding(get: { store.activeDeadDays }, set: { store.deadDaysChoice = $0 })) {
                     ForEach(deadDayOptions, id: \.self) { Text("ab \($0) Tagen").tag($0) }
                 }
                 .pickerStyle(.menu)

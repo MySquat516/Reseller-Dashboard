@@ -14,6 +14,13 @@ final class ItemStore {
     private(set) var settings = DashboardSettings()
     /// Hinweis, wenn die Einstellungen nicht geladen werden konnten; dann gelten die Standardwerte.
     private(set) var settingsNotice: String?
+    /// Zeitraum, den Dashboard und Verkäufe gemeinsam zeigen; `nil` = Standard aus den Einstellungen.
+    /// Gilt wie in der Webapp nur bis zum nächsten Start oder Wechsel des Speicherorts.
+    var periodChoice: StatsPeriod?
+    var activePeriod: StatsPeriod { periodChoice ?? settings.defaultPeriod }
+    /// Ladenhüter-Grenze im Dashboard, gilt genauso lange; `nil` = Einstellung.
+    var deadDaysChoice: Int?
+    var activeDeadDays: Int { deadDaysChoice ?? settings.deadDays }
 
     private(set) var mode: StorageMode?
     private(set) var repository: (any ItemRepository)?
@@ -56,6 +63,8 @@ final class ItemStore {
         errorMessage = nil
         settings = DashboardSettings()
         settingsNotice = nil
+        periodChoice = nil
+        deadDaysChoice = nil
         configurationID += 1
     }
 

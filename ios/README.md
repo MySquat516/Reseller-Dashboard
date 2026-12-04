@@ -8,7 +8,10 @@ und die Webapp mit denselben Daten; unterwegs wie bei der Webapp zuerst das VPN 
 Fotos kommen über Apples Foto-Auswahl (höchstens 60 pro Artikel) und werden vor dem Speichern auf 1800 px
 verkleinert und als JPEG gespeichert. Das **Dashboard** zeigt den laufenden Monat, Kennzahlen, Diagramme,
 Monatsübersicht und Ladenhüter, berechnet wie in der Webapp (siehe
-[Konzept](../docs/superpowers/specs/2026-12-03-ios-dashboard-design.md)). Umzug zwischen Gerät und Server,
+[Konzept](../docs/superpowers/specs/2026-12-03-ios-dashboard-design.md)). Der Tab **Verkäufe** zeigt Kennzahlen,
+kumulierten Gewinn, Einkauf gegen Verkauf, Gewinn nach Plattform, Kategorie oder Marke, beste und schwächste
+Verkäufe und die Liste mit Suche, Filter, Sortierung und Summe (siehe
+[Konzept](../docs/superpowers/specs/2026-12-04-ios-verkaeufe-design.md)). Umzug zwischen Gerät und Server,
 Versandvorlagen und CSV folgen in den nächsten Phasen (siehe
 [Konzept](../docs/superpowers/specs/2026-11-05-lokaler-modus-design.md)).
 
@@ -91,11 +94,13 @@ ios/
 ├── Config/                  Signing.xcconfig (Platzhalter), Local.xcconfig (eigene Werte, nicht im Repo)
 ├── ResellerApp/
 │   ├── ResellerApp.swift    App-Einstieg (ResellerAppMain)
-│   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift), DashboardStats, DashboardSettings
+│   ├── Models/              Item, ItemStatus, ItemInput (JSON ↔ Swift), DashboardStats, DashboardSettings,
+│   │                        SalesStats, SalesQuery
 │   ├── Services/            APIClient (REST), ItemRepository (Speicher-Schicht), ItemStore (Zustand),
 │   │                        LocalRepository (Gerät), PhotoEditor (Fotos im Formular)
 │   ├── Support/             Zahlen-, Währungs- und Datumshilfen, Bildaufbereitung
 │   ├── Views/               Oberfläche
 │   └── Assets.xcassets/     App-Icon, Akzentfarbe
-└── ResellerAppTests/        Unit-Tests (Modelle, API-Client mit Stub, Speicher-Varianten, Fotos, Dashboard)
+└── ResellerAppTests/        Unit-Tests (Modelle, API-Client mit Stub, Speicher-Varianten, Fotos, Dashboard,
+                             Verkäufe)
 ```
